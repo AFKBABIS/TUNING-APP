@@ -17,6 +17,7 @@ struct CommandRegistry {
     static let cmdRead: UInt8 = 0x01
     static let cmdWrite: UInt8 = 0x02
     static let cmdWriteNR: UInt8 = 0x03
+    static let cmdWriteBit: UInt8 = 0x06
 
     // Registers (DIS)
     static let regSpeed: UInt8 = 0x26
@@ -24,10 +25,19 @@ struct CommandRegistry {
     static let regBatteryPercentage: UInt8 = 0xB5
     static let regTotalMileage: UInt8 = 0xB7
     static let regRidingMode: UInt8 = 0x74
+    static let regCurrent: UInt8 = 0xBD
+    static let regOdometer: UInt8 = 0xB7
 
     // Registers (MCU)
-    static let regCurrent: UInt8 = 0x21 // Example index for current
-    static let regVoltage: UInt8 = 0x20 // Example index for voltage
+    static let regMcuTemp: UInt8 = 0x25 // Controller Temp
+    static let regMcuVoltage: UInt8 = 0x1F // MCU Voltage
+
+    // Boards
+    static let boardBMS: UInt8 = 0x05 // Battery board
+
+    // Registers (BMS)
+    static let regBmsTemp: UInt8 = 0x1C // Battery Temp
+    static let regBmsVoltage: UInt8 = 0x1A // Battery Voltage
 
     static func readRequest(board: UInt8, index: UInt8, length: UInt8) -> Data {
         var data = Data([0x3E, board, cmdRead, index, length])
@@ -38,5 +48,10 @@ struct CommandRegistry {
         var data = Data([0x3E, board, cmdWrite, index])
         data.append(payload)
         return data
+    }
+
+    static func writeBitRequest(board: UInt8, index: UInt8, bit: UInt8, value: Bool) -> Data {
+        let bitValue: UInt8 = value ? 1 : 0
+        return Data([0x3E, board, cmdWriteBit, index, bit, bitValue])
     }
 }

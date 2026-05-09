@@ -23,6 +23,12 @@ struct InfoView: View {
                 InfoRow(label: "Current", value: String(format: "%.2f A", ble.telemetry.current))
                 InfoRow(label: "Temperature", value: String(format: "%.1f °C", ble.telemetry.batteryTemp))
             }
+
+            Section(header: Text("Remote Control")) {
+                Button("Power Off Scooter", role: .destructive) {
+                    ble.powerOff()
+                }
+            }
         }
         .navigationTitle("Information")
     }

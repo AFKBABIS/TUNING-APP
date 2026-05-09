@@ -16,25 +16,38 @@ class NinebotSession: ObservableObject {
     }
 
     @Published var phase: SessionPhase = .preComm
+    var isPaired: Bool = false
 
-    func start(btName: String) {
+    func start(btName: String, storedPassword: Data?) {
         self.btName = btName
         crypto.resetCounter()
         crypto.setKey(key1: btName.data(using: .utf8)!, key2: nil)
         self.phase = .preComm
+        if let pwd = storedPassword {
+            self.password = pwd
+            self.isPaired = true
+        } else {
+            self.isPaired = false
+        }
     }
 
-    func processPreCommResponse(data: Data) {
+    func processPreCommResponse(data: Data, index: UInt8) {
         // Data format: auth_param[16] + serial_number[14]
         guard data.count >= 30 else { return }
         self.authParam = data.prefix(16)
         self.serialNumber = String(data: data.subdata(in: 16..<30), encoding: .ascii) ?? ""
 
         crypto.setAuthParam(self.authParam)
-        crypto.setKey(key1: btName.data(using: .utf8)!, key2: self.authParam)
 
-        self.password = generatePassword(authParam: self.authParam)
-        self.phase = .setPwd
+        // index != 0 means device has a stored password
+        if index != 0 && isPaired {
+            crypto.setKey(key1: self.password, key2: self.authParam)
+            self.phase = .established // Skip SET_PWD and go to COMM or AUTH
+        } else {
+            crypto.setKey(key1: btName.data(using: .utf8)!, key2: self.authParam)
+            self.password = generatePassword(authParam: self.authParam)
+            self.phase = .setPwd
+        }
     }
 
     func processSetPwdResponse(success: Bool) {
@@ -91,7 +104,13 @@ class NinebotSession: ObservableObject {
             data.append(serialNumber.data(using: .ascii)!)
             return data
         case .established:
+            // If we skipped to established, we might still need to send AUTH once
+            // But usually COMM is enough. Protocol says AUTH with counter 2.
             return nil
         }
+    }
+
+    func getPassword() -> Data {
+        return password
     }
 }

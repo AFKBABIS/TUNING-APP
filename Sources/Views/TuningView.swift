@@ -35,8 +35,38 @@ struct TuningView: View {
             }
 
             Section(header: Text("Features")) {
-                Toggle("Cruise Control", isOn: .constant(true))
-                Toggle("Energy Recovery", isOn: .constant(true))
+                Toggle("Cruise Control", isOn: Binding(
+                    get: { true }, // Placeholder
+                    set: { ble.setCruiseControl(enabled: $0) }
+                ))
+                Toggle("Traction Control (TCS)", isOn: Binding(
+                    get: { true },
+                    set: { ble.setTCS(enabled: $0) }
+                ))
+                Toggle("Tail Light Always On", isOn: Binding(
+                    get: { false },
+                    set: { ble.setTailLight(enabled: $0) }
+                ))
+            }
+
+            Section(header: Text("Safety & Energy")) {
+                VStack {
+                    Text("Energy Recovery (KERS)")
+                    Picker("KERS", selection: Binding(
+                        get: { 1 },
+                        set: { ble.setKERS(level: $0) }
+                    )) {
+                        Text("Weak").tag(0)
+                        Text("Medium").tag(1)
+                        Text("Strong").tag(2)
+                    }
+                    .pickerStyle(SegmentedPickerStyle())
+                }
+
+                Toggle("Auto-Lock", isOn: Binding(
+                    get: { true },
+                    set: { ble.setAutoLock(enabled: $0) }
+                ))
                 Toggle("Battery Protection (80%)", isOn: .constant(false))
             }
 
