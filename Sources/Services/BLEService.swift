@@ -1,0 +1,173 @@
+import Foundation
+import CoreBluetooth
+
+class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeripheralDelegate {
+    private var centralManager: CBCentralManager!
+    private var scooterPeripheral: CBPeripheral?
+    private var writeCharacteristic: CBCharacteristic?
+
+    private let serviceUUID = CBUUID(string: "6e400001-b5a3-f393-e0a9-e50e24dcca9e")
+    private let writeUUID = CBUUID(string: "6e400002-b5a3-f393-e0a9-e50e24dcca9e")
+    private let notifyUUID = CBUUID(string: "6e400003-b5a3-f393-e0a9-e50e24dcca9e")
+
+    @Published var session = NinebotSession()
+    @Published var scooterState = ScooterState()
+    @Published var telemetry = TelemetryData()
+
+    override init() {
+        super.init()
+        centralManager = CBCentralManager(delegate: self, queue: nil)
+    }
+
+    func startScanning() {
+        scooterState.connectionState = .scanning
+        centralManager.scanForPeripherals(withServices: [serviceUUID], options: nil)
+    }
+
+    // MARK: - CBCentralManagerDelegate
+
+    func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        if central.state != .poweredOn {
+            scooterState.connectionState = .disconnected
+        }
+    }
+
+    func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String : Any], rssi: NSNumber) {
+        scooterPeripheral = peripheral
+        scooterPeripheral?.delegate = self
+        scooterState.connectionState = .connecting
+        centralManager.stopScanning()
+        centralManager.connect(peripheral, options: nil)
+    }
+
+    func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        scooterState.connectionState = .authenticating
+        peripheral.discoverServices([serviceUUID])
+    }
+
+    // MARK: - CBPeripheralDelegate
+
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard let services = peripheral.services else { return }
+        for service in services {
+            peripheral.discoverCharacteristics([writeUUID, notifyUUID], for: service)
+        }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
+        guard let characteristics = service.characteristics else { return }
+        for characteristic in characteristics {
+            if characteristic.uuid == writeUUID {
+                writeCharacteristic = characteristic
+            } else if characteristic.uuid == notifyUUID {
+                peripheral.setNotifyValue(true, for: characteristic)
+            }
+        }
+
+        // Start Handshake
+        if let name = peripheral.name {
+            session.start(btName: name)
+            sendHandshakeStep()
+        }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard let data = characteristic.value else { return }
+
+        if let decrypted = session.decrypt(data) {
+            processPacket(decrypted)
+        }
+    }
+
+    private func processPacket(_ data: Data) {
+        // Data format: [3E, board, cmd, index, payload...]
+        guard data.count >= 4 else { return }
+        let cmd = data[2]
+        let index = data[3]
+        let payload = data.dropFirst(4)
+
+        switch cmd {
+        case 0x5B: // PRE_COMM response
+            session.processPreCommResponse(data: payload)
+            sendHandshakeStep()
+        case 0x5C: // SET_PWD response
+            let success = (index == 0x01)
+            session.processSetPwdResponse(success: success)
+            sendHandshakeStep()
+        case 0x5D: // AUTH response
+            let success = (index == 0x01)
+            session.processAuthResponse(success: success)
+            if success {
+                scooterState.connectionState = .connected
+                startPolling()
+            }
+        case 0x04: // READ response
+            handleReadResponse(index: index, payload: payload)
+        default:
+            break
+        }
+    }
+
+    private func handleReadResponse(index: UInt8, payload: Data) {
+        switch index {
+        case CommandRegistry.regSpeed:
+            if payload.count >= 2 {
+                let speedRaw = UInt16(payload[0]) | UInt16(payload[1]) << 8
+                telemetry.speed = Double(speedRaw) / 10.0
+            }
+        case CommandRegistry.regBatteryPercentage:
+            if payload.count >= 2 {
+                telemetry.batteryPercentage = Int(payload[0])
+            }
+        default:
+            break
+        }
+    }
+
+    // MARK: - Communication
+
+    private func sendHandshakeStep() {
+        if let packet = session.getHandshakePacket() {
+            sendCommand(data: packet)
+        }
+    }
+
+    private func startPolling() {
+        Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
+            self.pollTelemetry()
+        }
+    }
+
+    private func pollTelemetry() {
+        sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regSpeed, length: 2))
+        sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regBatteryPercentage, length: 2))
+    }
+
+    func setSpeedLimit(kmh: Int) {
+        let value = UInt16(kmh * 10)
+        let payload = Data([UInt8(value & 0xFF), UInt8((value >> 8) & 0xFF)])
+        sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regSpeedLimit, payload: payload))
+    }
+
+    func changeRegion(sn: String) {
+        guard sn.count == 14 else { return }
+        let payload = sn.data(using: .ascii)!
+        sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardDIS, index: 0x10, payload: payload))
+    }
+
+    func sendCommand(data: Data) {
+        guard let peripheral = scooterPeripheral, let characteristic = writeCharacteristic else { return }
+
+        if let encrypted = session.encrypt(data) {
+            let frame = assembleFrame(payload: encrypted)
+            peripheral.writeValue(frame, for: characteristic, type: .withResponse)
+        }
+    }
+
+    private func assembleFrame(payload: Data) -> Data {
+        var frame = Data([0x5A, 0xA5])
+        frame.append(UInt8(payload.count))
+        frame.append(payload)
+        return frame
+    }
+}
