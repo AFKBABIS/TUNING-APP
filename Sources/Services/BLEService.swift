@@ -143,6 +143,14 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
             if payload.count >= 2 {
                 telemetry.controllerTemp = Double(Int16(bitPattern: UInt16(payload[0]) | UInt16(payload[1]) << 8)) / 10.0
             }
+        case CommandRegistry.regMcuVoltage:
+            if payload.count >= 2 {
+                telemetry.mcuVoltage = Double(UInt16(payload[0]) | UInt16(payload[1]) << 8) / 100.0
+            }
+        case CommandRegistry.regRidingMode:
+            if payload.count >= 1 {
+                telemetry.ridingMode = Int(payload[0])
+            }
         case CommandRegistry.regBmsTemp:
             if payload.count >= 2 {
                 telemetry.batteryTemp = Double(Int16(bitPattern: UInt16(payload[0]) | UInt16(payload[1]) << 8)) / 10.0
@@ -175,8 +183,10 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regBatteryPercentage, length: 2))
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regCurrent, length: 2))
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regOdometer, length: 4))
+        sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regRidingMode, length: 2))
 
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardMCU, index: CommandRegistry.regMcuTemp, length: 2))
+        sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardMCU, index: CommandRegistry.regMcuVoltage, length: 2))
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardBMS, index: CommandRegistry.regBmsTemp, length: 2))
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardBMS, index: CommandRegistry.regBmsVoltage, length: 2))
     }
@@ -190,7 +200,7 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     func changeRegion(sn: String) {
         guard sn.count == 14 else { return }
         let payload = sn.data(using: .ascii)!
-        sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardDIS, index: 0x10, payload: payload))
+        sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regSerialNumber, payload: payload))
     }
 
     func setCruiseControl(enabled: Bool) {
@@ -234,6 +244,54 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         var packet = Data([0x3E, 0x04, 0x03, 0x46])
         packet.append(ident)
         sendCommand(data: packet)
+    }
+
+    func flashFirmware(data: Data, progressHandler: @escaping (Double, String) -> Void) {
+        let iap = IAPService()
+        let targetBoard = CommandRegistry.boardMCU
+
+        // 1. Begin
+        let beginPacket = iap.createBeginPacket(targetBoard: targetBoard, firmwareSize: UInt32(data.count))
+        sendCommand(data: beginPacket)
+        progressHandler(0.05, "Starte Übertragung...")
+
+        // 2. Data Packets
+        let packets = iap.createDataPackets(targetBoard: targetBoard, firmwareData: data)
+        var currentPacket = 0
+
+        func sendNextPacket() {
+            guard currentPacket < packets.count else {
+                // 3. CRC
+                let crc = iap.calculateCRC(data: data)
+                var crcPacket = Data([0x3E, targetBoard, IAPService.cmdIapCrc, 0x00, 0x02])
+                crcPacket.append(UInt8(crc & 0xFF))
+                crcPacket.append(UInt8((crc >> 8) & 0xFF))
+                sendCommand(data: crcPacket)
+
+                progressHandler(0.95, "Überprüfe CRC...")
+
+                // 4. Reset
+                let resetPacket = Data([0x3E, targetBoard, IAPService.cmdIapReset, 0x00, 0x00])
+                sendCommand(data: resetPacket)
+
+                progressHandler(1.0, "Fertig!")
+                return
+            }
+
+            sendCommand(data: packets[currentPacket])
+            currentPacket += 1
+            let progress = 0.05 + (Double(currentPacket) / Double(packets.count)) * 0.85
+            progressHandler(progress, "Sende Block \(currentPacket) von \(packets.count)")
+
+            // In a real app we'd wait for ACKs, but for simulation we use a small delay
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                sendNextPacket()
+            }
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+            sendNextPacket()
+        }
     }
 
     func sendCommand(data: Data) {

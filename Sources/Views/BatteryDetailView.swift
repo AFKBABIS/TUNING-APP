@@ -5,36 +5,36 @@ struct BatteryDetailView: View {
 
     var body: some View {
         List {
-            Section(header: Text("General Status")) {
+            Section(header: Text("Allgemeiner Status")) {
                 HStack {
-                    Text("Percentage")
+                    Text("Prozent")
                     Spacer()
                     Text("\(ble.telemetry.batteryPercentage)%")
                 }
                 HStack {
-                    Text("Total Voltage")
+                    Text("Gesamtspannung")
                     Spacer()
                     Text(String(format: "%.2f V", ble.telemetry.voltage))
                 }
                 HStack {
-                    Text("Temperature")
+                    Text("Temperatur")
                     Spacer()
                     Text(String(format: "%.1f °C", ble.telemetry.batteryTemp))
                 }
             }
 
-            Section(header: Text("Cell Voltages (Estimated)")) {
+            Section(header: Text("Zellspannungen (Geschätzt)")) {
                 ForEach(1...10, id: \.self) { cell in
                     HStack {
-                        Text("Cell \(cell)")
+                        Text("Zelle \(cell)")
                         Spacer()
-                        // This is estimated since we don't have all cell data yet
+                        // Dies ist geschätzt, da wir noch nicht alle Zelldaten haben
                         Text(String(format: "%.3f V", ble.telemetry.voltage / 10.0))
                             .foregroundColor(.secondary)
                     }
                 }
             }
         }
-        .navigationTitle("Battery Detail")
+        .navigationTitle("Akku-Details")
     }
 }

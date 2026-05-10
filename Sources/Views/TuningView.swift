@@ -3,77 +3,83 @@ import SwiftUI
 struct TuningView: View {
     @ObservedObject var ble: BLEService
     @State private var speedLimit: Double = 25.0
+    @State private var customSN: String = ""
 
     var body: some View {
         Form {
-            Section(header: Text("Speed & Performance")) {
+            Section(header: Text("Geschwindigkeit & Leistung")) {
                 VStack {
                     HStack {
-                        Text("Speed Limit")
+                        Text("Tempolimit")
                         Spacer()
                         Text("\(Int(speedLimit)) km/h")
                     }
                     Slider(value: $speedLimit, in: 5...35, step: 1)
                 }
 
-                Button("Apply Speed Limit") {
+                Button("Tempolimit anwenden") {
                     ble.setSpeedLimit(kmh: Int(speedLimit))
                 }
             }
 
-            Section(header: Text("Region Settings")) {
-                Button("Global Region (32 km/h)") {
-                    // Example Global SN prefix: N2GPD (specific for F2 Pro)
+            Section(header: Text("Region-Einstellungen")) {
+                Button("Globale Region (32 km/h)") {
+                    // Beispiel Global SN Präfix: N2GPD (spezifisch für F2 Pro)
                     ble.changeRegion(sn: "N2GPD1234C5678")
                 }
                 Button("EU Region (25 km/h)") {
                     ble.changeRegion(sn: "N2GPC1234C5678")
                 }
-                Button("German Region (20 km/h)") {
+                Button("Deutsche Region (20 km/h)") {
                     ble.changeRegion(sn: "N2GPA1234C5678")
+                }
+
+                TextField("Eigene Seriennummer", text: $customSN)
+                Button("Seriennummer ändern") {
+                    if customSN.count == 14 {
+                        ble.changeRegion(sn: customSN)
+                    }
                 }
             }
 
-            Section(header: Text("Features")) {
-                Toggle("Cruise Control", isOn: Binding(
-                    get: { true }, // Placeholder
+            Section(header: Text("Funktionen")) {
+                Toggle("Tempomat", isOn: Binding(
+                    get: { true }, // Platzhalter
                     set: { ble.setCruiseControl(enabled: $0) }
                 ))
-                Toggle("Traction Control (TCS)", isOn: Binding(
+                Toggle("Traktionskontrolle (TCS)", isOn: Binding(
                     get: { true },
                     set: { ble.setTCS(enabled: $0) }
                 ))
-                Toggle("Tail Light Always On", isOn: Binding(
+                Toggle("Rücklicht immer an", isOn: Binding(
                     get: { false },
                     set: { ble.setTailLight(enabled: $0) }
                 ))
             }
 
-            Section(header: Text("Safety & Energy")) {
+            Section(header: Text("Sicherheit & Energie")) {
                 VStack {
-                    Text("Energy Recovery (KERS)")
+                    Text("Energierückgewinnung (KERS)")
                     Picker("KERS", selection: Binding(
                         get: { 1 },
                         set: { ble.setKERS(level: $0) }
                     )) {
-                        Text("Weak").tag(0)
-                        Text("Medium").tag(1)
-                        Text("Strong").tag(2)
+                        Text("Schwach").tag(0)
+                        Text("Mittel").tag(1)
+                        Text("Stark").tag(2)
                     }
                     .pickerStyle(SegmentedPickerStyle())
                 }
 
-                Toggle("Auto-Lock", isOn: Binding(
+                Toggle("Auto-Sperre", isOn: Binding(
                     get: { true },
                     set: { ble.setAutoLock(enabled: $0) }
                 ))
-                Toggle("Battery Protection (80%)", isOn: .constant(false))
+                Toggle("Akkuschonung (80%)", isOn: .constant(false))
             }
 
             Section(header: Text("Software")) {
-                NavigationLink("Custom Firmware (SHFW)") {
-                    Text("Select Firmware File")
-                }
+                NavigationLink("Eigene Firmware (SHFW)", destination: FirmwareFlashView(ble: ble))
             }
         }
         .navigationTitle("Tuning")

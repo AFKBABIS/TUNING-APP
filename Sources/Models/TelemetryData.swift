@@ -14,4 +14,5 @@ struct TelemetryData {
     var batteryTemp: Double = 0.0 // °C
 
     var ridingMode: Int = 0 // 0: Eco, 1: Drive, 2: Sport
+    var mcuVoltage: Double = 0.0 // V
 }
