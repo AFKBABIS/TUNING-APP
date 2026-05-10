@@ -27,6 +27,7 @@ struct CommandRegistry {
     static let regRidingMode: UInt8 = 0x74
     static let regCurrent: UInt8 = 0xBD
     static let regOdometer: UInt8 = 0xB7
+    static let regSerialNumber: UInt8 = 0x10
 
     // Registers (MCU)
     static let regMcuTemp: UInt8 = 0x25 // Controller Temp
