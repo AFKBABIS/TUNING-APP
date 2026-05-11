@@ -9,7 +9,7 @@ struct ContentView: View {
             DashboardView(ble: ble)
                 .tabItem {
                     Image(systemName: "speedometer")
-                    Text("Dashboard")
+                    Text("Instrumente")
                 }
                 .tag(0)
 

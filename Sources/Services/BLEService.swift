@@ -5,6 +5,7 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     private var centralManager: CBCentralManager!
     private var scooterPeripheral: CBPeripheral?
     private var writeCharacteristic: CBCharacteristic?
+    private let iap = IAPService()
 
     private let serviceUUID = CBUUID(string: "6e400001-b5a3-f393-e0a9-e50e24dcca9e")
     private let writeUUID = CBUUID(string: "6e400002-b5a3-f393-e0a9-e50e24dcca9e")
@@ -151,6 +152,26 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
             if payload.count >= 2 {
                 telemetry.voltage = Double(UInt16(payload[0]) | UInt16(payload[1]) << 8) / 100.0
             }
+        case CommandRegistry.regMcuVoltage:
+            if payload.count >= 2 {
+                telemetry.mcuVoltage = Double(UInt16(payload[0]) | UInt16(payload[1]) << 8) / 100.0
+            }
+        case 0x7D:
+            if payload.count >= 2 {
+                let flags = UInt16(payload[0]) | UInt16(payload[1]) << 8
+                telemetry.cruiseControlEnabled = (flags & (1 << 3)) != 0
+                telemetry.autoLockEnabled = (flags & (1 << 2)) != 0
+                telemetry.tailLightAlwaysOn = (flags & (1 << 10)) != 0
+            }
+        case 0x7C:
+            if payload.count >= 2 {
+                let flags = UInt16(payload[0]) | UInt16(payload[1]) << 8
+                telemetry.tractionControlEnabled = (flags & (1 << 13)) != 0
+            }
+        case 0x82:
+            if payload.count >= 1 {
+                telemetry.kersLevel = Int(payload[0])
+            }
         default:
             break
         }
@@ -177,8 +198,14 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regOdometer, length: 4))
 
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardMCU, index: CommandRegistry.regMcuTemp, length: 2))
+        sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardMCU, index: CommandRegistry.regMcuVoltage, length: 2))
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardBMS, index: CommandRegistry.regBmsTemp, length: 2))
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardBMS, index: CommandRegistry.regBmsVoltage, length: 2))
+
+        // Feature flags
+        sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: 0x7D, length: 2))
+        sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: 0x7C, length: 2))
+        sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: 0x82, length: 1))
     }
 
     func setSpeedLimit(kmh: Int) {
@@ -225,6 +252,28 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     func unlock() {
         sendCommand(data: CommandRegistry.writeBitRequest(board: CommandRegistry.boardDIS, index: 0x7D, bit: 4, value: false))
+    }
+
+    func flashFirmware(data: Data, targetBoard: UInt8) {
+        // 1. Begin
+        let beginPacket = iap.createBeginPacket(targetBoard: targetBoard, firmwareSize: UInt32(data.count))
+        sendCommand(data: beginPacket)
+
+        // 2. Write Chunks
+        let packets = iap.createDataPackets(targetBoard: targetBoard, firmwareData: data)
+        for packet in packets {
+            sendCommand(data: packet)
+            // Note: In a real app, we'd wait for ACKs here
+        }
+
+        // 3. CRC
+        let crc = iap.calculateCRC(data: data)
+        let crcPacket = iap.createCRCRequestPacket(targetBoard: targetBoard, expectedCRC: crc)
+        sendCommand(data: crcPacket)
+
+        // 4. Reset
+        let resetPacket = iap.createResetPacket(targetBoard: targetBoard)
+        sendCommand(data: resetPacket)
     }
 
     func powerOff() {
