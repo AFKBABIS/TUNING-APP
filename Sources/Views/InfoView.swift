@@ -5,32 +5,36 @@ struct InfoView: View {
 
     var body: some View {
         List {
-            Section(header: Text("Device Info")) {
-                InfoRow(label: "Model", value: "Segway F2 Pro")
-                InfoRow(label: "Serial Number", value: ble.scooterState.serialNumber)
-                InfoRow(label: "MAC Address", value: ble.scooterState.macAddress)
+            Section(header: Text("Geräteinformationen")) {
+                InfoRow(label: "Modell", value: "Segway F2 Pro")
+                InfoRow(label: "Seriennummer", value: ble.scooterState.serialNumber)
+                InfoRow(label: "MAC-Adresse", value: ble.scooterState.macAddress)
             }
 
-            Section(header: Text("Firmware Versions")) {
+            Section(header: Text("Firmware-Versionen")) {
                 InfoRow(label: "Dashboard", value: ble.scooterState.dashboardVersion)
                 InfoRow(label: "Controller", value: ble.scooterState.mcuVersion)
                 InfoRow(label: "Bluetooth", value: ble.scooterState.bleVersion)
-                InfoRow(label: "Battery (BMS)", value: ble.scooterState.bmsVersion)
+                InfoRow(label: "Batterie (BMS)", value: ble.scooterState.bmsVersion)
             }
 
-            Section(header: Text("Battery Details")) {
-                InfoRow(label: "Voltage", value: String(format: "%.2f V", ble.telemetry.voltage))
-                InfoRow(label: "Current", value: String(format: "%.2f A", ble.telemetry.current))
-                InfoRow(label: "Temperature", value: String(format: "%.1f °C", ble.telemetry.batteryTemp))
+            Section(header: Text("Batteriedetails")) {
+                InfoRow(label: "Spannung", value: String(format: "%.2f V", ble.telemetry.voltage))
+                InfoRow(label: "Stromstärke", value: String(format: "%.2f A", ble.telemetry.current))
+                InfoRow(label: "Temperatur", value: String(format: "%.1f °C", ble.telemetry.batteryTemp))
+
+                NavigationLink("Detaillierte Akkudaten") {
+                    BatteryDetailView(ble: ble)
+                }
             }
 
-            Section(header: Text("Remote Control")) {
-                Button("Power Off Scooter", role: .destructive) {
-                    ble.powerOff()
+            Section(header: Text("Diagnose")) {
+                NavigationLink("Erweiterte Echtzeitdaten") {
+                    DiagnosticDataView(ble: ble)
                 }
             }
         }
-        .navigationTitle("Information")
+        .navigationTitle("Informationen")
     }
 }
 

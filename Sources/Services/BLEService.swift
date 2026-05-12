@@ -14,6 +14,15 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     @Published var scooterState = ScooterState()
     @Published var telemetry = TelemetryData()
 
+    // Flashing state
+    @Published var flashProgress: Float = 0.0
+    @Published var isFlashing: Bool = false
+    private let iapService = IAPService()
+    private var pendingPackets: [Data] = []
+
+    // Diagnostic state
+    private var diagnosticBlock: UInt8 = 0
+
     override init() {
         super.init()
         centralManager = CBCentralManager(delegate: self, queue: nil)
@@ -81,7 +90,6 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     }
 
     private func processPacket(_ data: Data) {
-        // Data format: [3E, board, cmd, index, payload...]
         guard data.count >= 4 else { return }
         let cmd = data[2]
         let index = data[3]
@@ -104,7 +112,6 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
             let success = (index == 0x01)
             session.processAuthResponse(success: success)
             if success {
-                // Store password for persistence
                 if let name = scooterPeripheral?.name {
                     UserDefaults.standard.set(session.getPassword(), forKey: "scooter_password_\(name)")
                 }
@@ -113,12 +120,16 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
             }
         case 0x04: // READ response
             handleReadResponse(index: index, payload: payload)
+        case IAPService.cmdIapAck:
+            handleIapAck(index: index)
         default:
             break
         }
     }
 
     private func handleReadResponse(index: UInt8, payload: Data) {
+        telemetry.rawRegisters[index] = payload
+
         switch index {
         case CommandRegistry.regSpeed:
             if payload.count >= 2 {
@@ -126,7 +137,7 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
                 telemetry.speed = Double(speedRaw) / 10.0
             }
         case CommandRegistry.regBatteryPercentage:
-            if payload.count >= 2 {
+            if payload.count >= 1 {
                 telemetry.batteryPercentage = Int(payload[0])
             }
         case CommandRegistry.regCurrent:
@@ -168,17 +179,61 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { _ in
             self.pollTelemetry()
         }
+
+        Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { _ in
+            self.pollDiagnosticData()
+        }
     }
 
     private func pollTelemetry() {
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regSpeed, length: 2))
-        sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regBatteryPercentage, length: 2))
+        sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regBatteryPercentage, length: 1))
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regCurrent, length: 2))
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regOdometer, length: 4))
 
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardMCU, index: CommandRegistry.regMcuTemp, length: 2))
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardBMS, index: CommandRegistry.regBmsTemp, length: 2))
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardBMS, index: CommandRegistry.regBmsVoltage, length: 2))
+    }
+
+    private func pollDiagnosticData() {
+        let blockSize: UInt8 = 0x10
+        let start = diagnosticBlock * blockSize
+
+        for i in 0..<blockSize {
+            let reg = start + i
+            if reg > 0xA0 { break }
+            sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: reg, length: 2))
+        }
+
+        diagnosticBlock = (diagnosticBlock + 1) % 10
+    }
+
+    func flashFirmware(data: Data, targetBoard: UInt8) {
+        guard !isFlashing else { return }
+        isFlashing = true
+        flashProgress = 0.0
+
+        let beginPacket = iapService.createBeginPacket(targetBoard: targetBoard, firmwareSize: UInt32(data.count))
+        pendingPackets = iapService.createDataPackets(targetBoard: targetBoard, firmwareData: data)
+
+        sendCommand(data: beginPacket)
+    }
+
+    private func handleIapAck(index: UInt8) {
+        guard isFlashing else { return }
+
+        if pendingPackets.isEmpty {
+            isFlashing = false
+            flashProgress = 1.0
+            return
+        }
+
+        let nextPacket = pendingPackets.removeFirst()
+        let total = Float(pendingPackets.count + 1)
+        flashProgress = 1.0 - (Float(pendingPackets.count) / total)
+
+        sendCommand(data: nextPacket)
     }
 
     func setSpeedLimit(kmh: Int) {
@@ -190,46 +245,39 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     func changeRegion(sn: String) {
         guard sn.count == 14 else { return }
         let payload = sn.data(using: .ascii)!
-        sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardDIS, index: 0x10, payload: payload))
+        sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regSerialNumber, payload: payload))
     }
 
     func setCruiseControl(enabled: Bool) {
-        // rFunBool (0x7D), Bit 1 is push assist, Cruise control is often 0x7E or similar
-        // Based on research, let's use common bit indexes
-        sendCommand(data: CommandRegistry.writeBitRequest(board: CommandRegistry.boardDIS, index: 0x7D, bit: 3, value: enabled))
+        sendCommand(data: CommandRegistry.writeBitRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regFeatures, bit: 3, value: enabled))
     }
 
     func setTailLight(enabled: Bool) {
-        sendCommand(data: CommandRegistry.writeBitRequest(board: CommandRegistry.boardDIS, index: 0x7D, bit: 10, value: enabled))
+        sendCommand(data: CommandRegistry.writeBitRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regFeatures, bit: 10, value: enabled))
     }
 
     func setTCS(enabled: Bool) {
-        sendCommand(data: CommandRegistry.writeBitRequest(board: CommandRegistry.boardDIS, index: 0x7C, bit: 13, value: enabled))
+        sendCommand(data: CommandRegistry.writeBitRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regTCS, bit: 13, value: enabled))
     }
 
     func setKERS(level: Int) {
-        // level: 0=weak, 1=medium, 2=strong
         let payload = Data([UInt8(level)])
-        sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardDIS, index: 0x82, payload: payload))
+        sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regKersLevel, payload: payload))
     }
 
     func setAutoLock(enabled: Bool) {
-        sendCommand(data: CommandRegistry.writeBitRequest(board: CommandRegistry.boardDIS, index: 0x7D, bit: 2, value: enabled))
+        sendCommand(data: CommandRegistry.writeBitRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regFeatures, bit: 2, value: enabled))
     }
 
     func lock() {
-        // Use writeBit for Auto Guard or similar if direct lock command is not known
-        // Or common unlock command
-        sendCommand(data: CommandRegistry.writeBitRequest(board: CommandRegistry.boardDIS, index: 0x7D, bit: 4, value: true))
+        sendCommand(data: CommandRegistry.writeBitRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regFeatures, bit: 4, value: true))
     }
 
     func unlock() {
-        sendCommand(data: CommandRegistry.writeBitRequest(board: CommandRegistry.boardDIS, index: 0x7D, bit: 4, value: false))
+        sendCommand(data: CommandRegistry.writeBitRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regFeatures, bit: 4, value: false))
     }
 
     func powerOff() {
-        // Gen3 vehicle action: Target BLE (0x04), Cmd WRITE_NR (0x03), Index Close ACC (0x46)
-        // Needs $ident token (16 bytes). Usually fetched from cloud, but we can use a placeholder or stored value.
         let ident = UserDefaults.standard.data(forKey: "scooter_ident") ?? Data(repeating: 0, count: 16)
         var packet = Data([0x3E, 0x04, 0x03, 0x46])
         packet.append(ident)
