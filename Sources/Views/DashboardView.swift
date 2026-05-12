@@ -44,7 +44,7 @@ struct DashboardView: View {
                 }
 
                 VStack {
-                    Text("Power Output")
+                    Text("Leistungsabgabe")
                         .font(.caption)
                     ProgressView(value: abs(ble.telemetry.current), total: 30)
                         .accentColor(ble.telemetry.current >= 0 ? .orange : .green)
@@ -57,7 +57,7 @@ struct DashboardView: View {
                     Button(action: { ble.lock() }) {
                         VStack {
                             Image(systemName: "lock.fill")
-                            Text("Lock")
+                            Text("Sperren")
                         }
                     }
                     .buttonStyle(BorderedButtonStyle())
@@ -65,7 +65,7 @@ struct DashboardView: View {
                     Button(action: { ble.unlock() }) {
                         VStack {
                             Image(systemName: "lock.open.fill")
-                            Text("Unlock")
+                            Text("Entsperren")
                         }
                     }
                     .buttonStyle(BorderedButtonStyle())
@@ -79,16 +79,17 @@ struct DashboardView: View {
                         ble.startScanning()
                     }
                 }) {
-                    Text(ble.scooterState.connectionState == .disconnected ? "Connect" : "Connected")
+                    Text(ble.scooterState.connectionState == .disconnected ? "Verbinden" : "Verbunden")
                         .frame(maxWidth: .infinity)
                         .padding()
-                        .background(Color.blue)
+                        .background(ble.scooterState.connectionState == .connected ? Color.green : Color.blue)
                         .foregroundColor(.white)
                         .cornerRadius(10)
                 }
                 .padding()
             }
             .padding()
+            .navigationBarHidden(true)
         }
     }
 }

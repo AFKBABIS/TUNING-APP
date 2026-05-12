@@ -11,6 +11,7 @@ struct CommandRegistry {
     static let boardDIS: UInt8 = 0x01
     static let boardMCU: UInt8 = 0x02
     static let boardBLE: UInt8 = 0x04
+    static let boardBMS: UInt8 = 0x05
     static let boardECU: UInt8 = 0x09
 
     // Commands
@@ -20,6 +21,7 @@ struct CommandRegistry {
     static let cmdWriteBit: UInt8 = 0x06
 
     // Registers (DIS)
+    static let regSerialNumber: UInt8 = 0x10
     static let regSpeed: UInt8 = 0x26
     static let regSpeedLimit: UInt8 = 0x93
     static let regBatteryPercentage: UInt8 = 0xB5
@@ -27,21 +29,23 @@ struct CommandRegistry {
     static let regRidingMode: UInt8 = 0x74
     static let regCurrent: UInt8 = 0xBD
     static let regOdometer: UInt8 = 0xB7
+    static let regKersLevel: UInt8 = 0x82
+    static let regFeatures: UInt8 = 0x7D // Cruise, Auto-Lock, Tail Light, etc.
+    static let regTCS: UInt8 = 0x7C
 
     // Registers (MCU)
     static let regMcuTemp: UInt8 = 0x25 // Controller Temp
     static let regMcuVoltage: UInt8 = 0x1F // MCU Voltage
 
-    // Boards
-    static let boardBMS: UInt8 = 0x05 // Battery board
-
     // Registers (BMS)
     static let regBmsTemp: UInt8 = 0x1C // Battery Temp
     static let regBmsVoltage: UInt8 = 0x1A // Battery Voltage
 
+    // Registers (BLE)
+    static let regPowerOff: UInt8 = 0x46
+
     static func readRequest(board: UInt8, index: UInt8, length: UInt8) -> Data {
-        var data = Data([0x3E, board, cmdRead, index, length])
-        return data
+        return Data([0x3E, board, cmdRead, index, length])
     }
 
     static func writeRequest(board: UInt8, index: UInt8, payload: Data) -> Data {
