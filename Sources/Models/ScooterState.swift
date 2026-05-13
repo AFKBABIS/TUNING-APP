@@ -10,7 +10,7 @@ enum ConnectionState {
 
 class ScooterState: ObservableObject {
     @Published var connectionState: ConnectionState = .disconnected
-    @Published var name: String = "Not Connected"
+    @Published var name: String = "Nicht verbunden"
     @Published var serialNumber: String = ""
     @Published var macAddress: String = ""
 

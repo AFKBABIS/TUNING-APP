@@ -6,6 +6,11 @@ struct TuningView: View {
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
 
+    // Expert Mode State
+    @State private var expertBoard: UInt8 = 0x01
+    @State private var expertRegister: String = "00"
+    @State private var expertPayload: String = ""
+
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
@@ -85,7 +90,7 @@ struct TuningView: View {
 
                 if ble.isFlashing {
                     VStack {
-                        ProgressView("Flashing...", value: ble.flashProgress, total: 1.0)
+                        ProgressView("Flashen...", value: ble.flashProgress, total: 1.0)
                         Text("\(Int(ble.flashProgress * 100))%")
                     }
                 } else {
@@ -105,6 +110,36 @@ struct TuningView: View {
                 Text("WARNUNG: Das Flashen falscher Firmware kann Ihren E-Roller dauerhaft beschädigen (Brick).")
                     .font(.caption)
                     .foregroundColor(.red)
+            }
+
+            Section(header: Text("Experten-Modus (Hacking)")) {
+                Picker("Ziel-Board", selection: $expertBoard) {
+                    Text("Dashboard (DIS)").tag(UInt8(0x01))
+                    Text("Controller (MCU)").tag(UInt8(0x02))
+                    Text("Bluetooth (BLE)").tag(UInt8(0x04))
+                    Text("Batterie (BMS)").tag(UInt8(0x05))
+                }
+
+                HStack {
+                    Text("Register (Hex)")
+                    Spacer()
+                    TextField("00", text: $expertRegister)
+                        .multilineTextAlignment(.trailing)
+                        .font(.system(.body, design: .monospaced))
+                }
+
+                HStack {
+                    Text("Payload (Hex)")
+                    Spacer()
+                    TextField("0102...", text: $expertPayload)
+                        .multilineTextAlignment(.trailing)
+                        .font(.system(.body, design: .monospaced))
+                }
+
+                Button("Schreib-Befehl senden") {
+                    sendExpertCommand()
+                }
+                .foregroundColor(.orange)
             }
 
             Section {
@@ -130,7 +165,23 @@ struct TuningView: View {
                 }
             }
         } message: {
-            Text("Sind Sie absolut sicher? Dieser Vorgang kann nicht rückgängig gemacht werden und führt zum Erlöschen der Betriebserlaubnis.")
+            VStack(alignment: .leading) {
+                Text("Sind Sie absolut sicher? Dieser Vorgang kann nicht rückgängig gemacht werden und führt zum Erlöschen der Betriebserlaubnis.")
+                    .padding(.bottom, 5)
+                Text("Sicherheits-Checkliste:")
+                    .font(.headline)
+                Text("• Akku-Stand über 50%")
+                Text("• Scooter steht stabil")
+                Text("• Stabile Bluetooth-Verbindung")
+                Text("• Korrektes Board ausgewählt")
+            }
         }
+    }
+
+    private func sendExpertCommand() {
+        guard let reg = UInt8(expertRegister, radix: 16) else { return }
+        let payload = Data(hexString: expertPayload)
+        let packet = CommandRegistry.writeRequest(board: expertBoard, index: reg, payload: payload)
+        ble.sendCommand(data: packet)
     }
 }

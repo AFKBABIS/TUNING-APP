@@ -119,7 +119,8 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
                 startPolling()
             }
         case 0x04: // READ response
-            handleReadResponse(index: index, payload: payload)
+            let boardID = data[1]
+            handleReadResponse(boardID: boardID, index: index, payload: payload)
         case IAPService.cmdIapAck:
             handleIapAck(index: index)
         default:
@@ -127,8 +128,14 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         }
     }
 
-    private func handleReadResponse(index: UInt8, payload: Data) {
-        telemetry.rawRegisters[index] = payload
+    private func handleReadResponse(boardID: UInt8, index: UInt8, payload: Data) {
+        if telemetry.rawRegisters[boardID] == nil {
+            telemetry.rawRegisters[boardID] = [:]
+        }
+        telemetry.rawRegisters[boardID]?[index] = payload
+
+        // Only process telemetry from expected boards
+        guard boardID == CommandRegistry.boardDIS || boardID == CommandRegistry.boardMCU || boardID == CommandRegistry.boardBMS else { return }
 
         switch index {
         case CommandRegistry.regSpeed:
@@ -198,15 +205,18 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     private func pollDiagnosticData() {
         let blockSize: UInt8 = 0x10
-        let start = diagnosticBlock * blockSize
+        let start = (diagnosticBlock % 10) * blockSize
+        let boards = [CommandRegistry.boardDIS, CommandRegistry.boardMCU, CommandRegistry.boardBLE, CommandRegistry.boardBMS]
+        let boardIdx = Int(diagnosticBlock / 10) % boards.count
+        let board = boards[boardIdx]
 
         for i in 0..<blockSize {
             let reg = start + i
             if reg > 0xA0 { break }
-            sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: reg, length: 2))
+            sendCommand(data: CommandRegistry.readRequest(board: board, index: reg, length: 2))
         }
 
-        diagnosticBlock = (diagnosticBlock + 1) % 10
+        diagnosticBlock = (diagnosticBlock + 1) % UInt8(10 * boards.count)
     }
 
     func flashFirmware(data: Data, targetBoard: UInt8) {

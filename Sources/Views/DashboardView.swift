@@ -31,6 +31,9 @@ struct DashboardView: View {
                                 .foregroundColor(.yellow)
                             Text("\(ble.telemetry.batteryPercentage)%")
                                 .font(.headline)
+                            Text("Akku")
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
                         }
                     }
                     .buttonStyle(PlainButtonStyle())
@@ -40,6 +43,9 @@ struct DashboardView: View {
                             .foregroundColor(.blue)
                         Text(String(format: "%.1f km", ble.telemetry.remainingRange))
                             .font(.headline)
+                        Text("Reichweite")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
                     }
                 }
 
