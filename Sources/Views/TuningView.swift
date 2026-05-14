@@ -5,6 +5,12 @@ struct TuningView: View {
     @State private var speedLimit: Double = 25.0
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
+    @State private var showingExpertMode = false
+
+    // Expert Mode State
+    @State private var expertBoard: UInt8 = 0x01
+    @State private var expertRegister: String = "7D"
+    @State private var expertValue: String = "00"
 
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
@@ -25,6 +31,23 @@ struct TuningView: View {
                 Button("Tempolimit anwenden") {
                     ble.setSpeedLimit(kmh: Int(speedLimit))
                 }
+            }
+
+            Section(header: Text("Sperre & Sicherheit")) {
+                HStack {
+                    Button(action: { ble.lock() }) {
+                        Label("Sperren", systemImage: "lock.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+
+                    Spacer()
+
+                    Button(action: { ble.unlock() }) {
+                        Label("Entsperren", systemImage: "lock.open.fill")
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .padding(.vertical, 5)
             }
 
             Section(header: Text("Region-Einstellungen")) {
@@ -72,7 +95,41 @@ struct TuningView: View {
                     get: { true },
                     set: { ble.setAutoLock(enabled: $0) }
                 ))
-                Toggle("Akkuschonung (80%)", isOn: .constant(false))
+            }
+
+            Section(header: Text("Experten-Modus")) {
+                DisclosureGroup("Manuelle Register-Steuerung", isExpanded: $showingExpertMode) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Picker("Ziel-Board", selection: $expertBoard) {
+                            Text("Dashboard").tag(UInt8(0x01))
+                            Text("Controller").tag(UInt8(0x02))
+                            Text("Bluetooth").tag(UInt8(0x04))
+                            Text("Batterie").tag(UInt8(0x05))
+                        }
+
+                        HStack {
+                            Text("Register (Hex):")
+                            TextField("z.B. 7D", text: $expertRegister)
+                                .textFieldStyle(RoundedBorderTextFieldStyle())
+                                .frame(width: 60)
+                        }
+
+                        HStack {
+                            Text("Wert (Hex):")
+                            TextField("z.B. 01FF", text: $expertValue)
+                                .textFieldStyle(RoundedBorderTextFieldStyle())
+                        }
+
+                        Button("Daten schreiben") {
+                            if let reg = UInt8(expertRegister, radix: 16) {
+                                ble.writeRawRegister(board: expertBoard, index: reg, hexString: expertValue)
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                        .foregroundColor(.orange)
+                    }
+                    .padding(.vertical, 5)
+                }
             }
 
             Section(header: Text("Software (Firmware Update)")) {
@@ -85,13 +142,12 @@ struct TuningView: View {
 
                 if ble.isFlashing {
                     VStack {
-                        ProgressView("Flashing...", value: ble.flashProgress, total: 1.0)
+                        ProgressView("Flashen läuft...", value: ble.flashProgress, total: 1.0)
                         Text("\(Int(ble.flashProgress * 100))%")
                     }
                 } else {
                     Button(firmwareData == nil ? "Firmware-Datei laden" : "Firmware geladen (\(firmwareData!.count) Bytes)") {
-                        // In a real app, this would open a UIDocumentPicker.
-                        // Here we simulate loading a 2KB dummy file for demonstration.
+                        // Simulation des Ladens
                         firmwareData = Data(repeating: 0xAA, count: 2048)
                     }
 
@@ -122,15 +178,15 @@ struct TuningView: View {
         } message: {
             Text("Möchten Sie den E-Roller wirklich ausschalten?")
         }
-        .alert("Kritischer Vorgang", isPresented: $showingFlashAlert) {
+        .alert("Sicherheits-Checkliste", isPresented: $showingFlashAlert) {
             Button("Abbrechen", role: .cancel) {}
-            Button("Flashen bestätigen", role: .destructive) {
+            Button("Flash starten", role: .destructive) {
                 if let data = firmwareData {
                     ble.flashFirmware(data: data, targetBoard: selectedBoard)
                 }
             }
         } message: {
-            Text("Sind Sie absolut sicher? Dieser Vorgang kann nicht rückgängig gemacht werden und führt zum Erlöschen der Betriebserlaubnis.")
+            Text("Bitte bestätigen Sie folgende Punkte:\n1. Akkustand ist über 50%\n2. Bluetooth-Verbindung ist stabil\n3. Scooter steht sicher\n4. Sie verstehen, dass dies zum Garantieverlust führt.")
         }
     }
 }
