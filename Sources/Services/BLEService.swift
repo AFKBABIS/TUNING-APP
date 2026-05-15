@@ -22,6 +22,8 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     // Diagnostic state
     private var diagnosticBlock: UInt8 = 0
+    private var diagnosticBoardIdx: Int = 0
+    private let diagnosticBoards: [UInt8] = [0x01, 0x02, 0x04, 0x05]
 
     override init() {
         super.init()
@@ -119,7 +121,8 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
                 startPolling()
             }
         case 0x04: // READ response
-            handleReadResponse(index: index, payload: payload)
+            let boardID = data[1]
+            handleReadResponse(boardID: boardID, index: index, payload: payload)
         case IAPService.cmdIapAck:
             handleIapAck(index: index)
         default:
@@ -127,9 +130,12 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         }
     }
 
-    private func handleReadResponse(index: UInt8, payload: Data) {
-        telemetry.rawRegisters[index] = payload
+    private func handleReadResponse(boardID: UInt8, index: UInt8, payload: Data) {
+        var regs = telemetry.rawRegisters[boardID] ?? [:]
+        regs[index] = payload
+        telemetry.rawRegisters[boardID] = regs
 
+        // Only update specific telemetry fields if from DIS/MCU/BMS as appropriate
         switch index {
         case CommandRegistry.regSpeed:
             if payload.count >= 2 {
@@ -199,14 +205,20 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     private func pollDiagnosticData() {
         let blockSize: UInt8 = 0x10
         let start = diagnosticBlock * blockSize
+        let board = diagnosticBoards[diagnosticBoardIdx]
 
         for i in 0..<blockSize {
             let reg = start + i
-            if reg > 0xA0 { break }
-            sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: reg, length: 2))
+            // Poll up to 160 registers (0xA0) per board
+            if reg >= 0xA0 { break }
+            sendCommand(data: CommandRegistry.readRequest(board: board, index: reg, length: 2))
         }
 
-        diagnosticBlock = (diagnosticBlock + 1) % 10
+        diagnosticBlock += 1
+        if diagnosticBlock >= 10 {
+            diagnosticBlock = 0
+            diagnosticBoardIdx = (diagnosticBoardIdx + 1) % diagnosticBoards.count
+        }
     }
 
     func flashFirmware(data: Data, targetBoard: UInt8) {

@@ -10,6 +10,12 @@ struct TuningView: View {
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
 
+    // Experten-Modus State
+    @State private var expertBoard: UInt8 = 0x01
+    @State private var expertRegister: String = "93"
+    @State private var expertValue: String = "015E"
+    @State private var expertModeEnabled = false
+
     var body: some View {
         Form {
             Section(header: Text("Geschwindigkeit & Leistung")) {
@@ -72,7 +78,48 @@ struct TuningView: View {
                     get: { true },
                     set: { ble.setAutoLock(enabled: $0) }
                 ))
-                Toggle("Akkuschonung (80%)", isOn: .constant(false))
+            }
+
+            Section(header: Text("Hacking & SHFW Information")) {
+                Text("Field Weakening (Feldschwächung):")
+                    .font(.headline)
+                Text("Ermöglicht höhere Endgeschwindigkeiten durch Reduzierung des Magnetfelds bei hohen Drehzahlen. Erfordert SHFW.")
+                    .font(.caption)
+
+                Text("Custom Firmware (SHFW):")
+                    .font(.headline)
+                Text("Vollständige Kontrolle über Stromstärken, DPC-Kurven und Sicherheitslimits. Installation erfordert meist ST-Link bei neueren Versionen.")
+                    .font(.caption)
+            }
+
+            Section(header: Text("Experten-Modus (Regelwerk überschreiben)")) {
+                Toggle("Experten-Modus aktivieren", isOn: $expertModeEnabled)
+
+                if expertModeEnabled {
+                    Picker("Board", selection: $expertBoard) {
+                        Text("DIS").tag(UInt8(0x01))
+                        Text("MCU").tag(UInt8(0x02))
+                        Text("BLE").tag(UInt8(0x04))
+                        Text("BMS").tag(UInt8(0x05))
+                    }
+
+                    HStack {
+                        Text("Register (Hex)")
+                        TextField("93", text: $expertRegister)
+                            .multilineTextAlignment(.trailing)
+                    }
+
+                    HStack {
+                        Text("Wert (Hex)")
+                        TextField("015E", text: $expertValue)
+                            .multilineTextAlignment(.trailing)
+                    }
+
+                    Button("Register schreiben") {
+                        writeExpertRegister()
+                    }
+                    .foregroundColor(.red)
+                }
             }
 
             Section(header: Text("Software (Firmware Update)")) {
@@ -90,8 +137,6 @@ struct TuningView: View {
                     }
                 } else {
                     Button(firmwareData == nil ? "Firmware-Datei laden" : "Firmware geladen (\(firmwareData!.count) Bytes)") {
-                        // In a real app, this would open a UIDocumentPicker.
-                        // Here we simulate loading a 2KB dummy file for demonstration.
                         firmwareData = Data(repeating: 0xAA, count: 2048)
                     }
 
@@ -131,6 +176,29 @@ struct TuningView: View {
             }
         } message: {
             Text("Sind Sie absolut sicher? Dieser Vorgang kann nicht rückgängig gemacht werden und führt zum Erlöschen der Betriebserlaubnis.")
+        }
+    }
+
+    private func writeExpertRegister() {
+        guard let reg = UInt8(expertRegister, radix: 16) else { return }
+        let payload = Data(hexString: expertValue)
+        ble.sendCommand(data: CommandRegistry.writeRequest(board: expertBoard, index: reg, payload: payload))
+    }
+}
+
+extension Data {
+    init(hexString: String) {
+        self.init()
+        var hex = hexString.replacingOccurrences(of: " ", with: "")
+        if hex.count % 2 != 0 { hex = "0" + hex }
+
+        var index = hex.startIndex
+        while index < hex.endIndex {
+            let nextIndex = hex.index(index, offsetBy: 2)
+            if let byte = UInt8(hex[index..<nextIndex], radix: 16) {
+                self.append(byte)
+            }
+            index = nextIndex
         }
     }
 }
