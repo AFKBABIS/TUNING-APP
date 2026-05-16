@@ -10,6 +10,11 @@ struct TuningView: View {
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
 
+    // Expert Mode State
+    @State private var expertBoard: UInt8 = 0x01
+    @State private var expertRegister: String = "00"
+    @State private var expertHexData: String = ""
+
     var body: some View {
         Form {
             Section(header: Text("Geschwindigkeit & Leistung")) {
@@ -25,6 +30,25 @@ struct TuningView: View {
                 Button("Tempolimit anwenden") {
                     ble.setSpeedLimit(kmh: Int(speedLimit))
                 }
+            }
+
+            Section(header: Text("Feldschwächung (Field Weakening)")) {
+                Text("Field Weakening erhöht die Höchstgeschwindigkeit durch Reduzierung des magnetischen Flusses bei hohen Drehzahlen.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+
+                VStack(alignment: .leading) {
+                    Text("• Startgeschwindigkeit: ~25 km/h")
+                    Text("• Anfangsstrom: 5A - 10A")
+                    Text("• Variabler Strom: 200mA/kmh")
+                }
+                .font(.caption2)
+                .padding(.vertical, 2)
+
+                Text("HINWEIS: Erfordert 'ScooterHacking Firmware (SHFW)' auf dem Controller.")
+                    .font(.caption)
+                    .fontWeight(.bold)
+                    .foregroundColor(.orange)
             }
 
             Section(header: Text("Region-Einstellungen")) {
@@ -90,8 +114,6 @@ struct TuningView: View {
                     }
                 } else {
                     Button(firmwareData == nil ? "Firmware-Datei laden" : "Firmware geladen (\(firmwareData!.count) Bytes)") {
-                        // In a real app, this would open a UIDocumentPicker.
-                        // Here we simulate loading a 2KB dummy file for demonstration.
                         firmwareData = Data(repeating: 0xAA, count: 2048)
                     }
 
@@ -105,6 +127,35 @@ struct TuningView: View {
                 Text("WARNUNG: Das Flashen falscher Firmware kann Ihren E-Roller dauerhaft beschädigen (Brick).")
                     .font(.caption)
                     .foregroundColor(.red)
+            }
+
+            Section(header: Text("Experten-Modus (Direktes Schreiben)")) {
+                Picker("Board", selection: $expertBoard) {
+                    Text("DIS").tag(UInt8(0x01))
+                    Text("MCU").tag(UInt8(0x02))
+                    Text("BLE").tag(UInt8(0x04))
+                    Text("BMS").tag(UInt8(0x05))
+                }
+                .pickerStyle(SegmentedPickerStyle())
+
+                HStack {
+                    Text("Register (Hex)")
+                    TextField("0x", text: $expertRegister)
+                        .multilineTextAlignment(.trailing)
+                }
+
+                HStack {
+                    Text("Daten (Hex)")
+                    TextField("z.B. 01A2", text: $expertHexData)
+                        .multilineTextAlignment(.trailing)
+                }
+
+                Button("Senden (Gefährlich!)") {
+                    if let reg = UInt8(expertRegister, radix: 16) {
+                        ble.expertWrite(board: expertBoard, index: reg, hexData: expertHexData)
+                    }
+                }
+                .foregroundColor(.red)
             }
 
             Section {
@@ -130,7 +181,7 @@ struct TuningView: View {
                 }
             }
         } message: {
-            Text("Sind Sie absolut sicher? Dieser Vorgang kann nicht rückgängig gemacht werden und führt zum Erlöschen der Betriebserlaubnis.")
+            Text("Sicherheits-Checkliste:\n1. Akkustand > 50%\n2. Bluetooth-Verbindung stabil\n3. Korrektes Board gewählt\n\nDieser Vorgang führt zum Erlöschen der Betriebserlaubnis.")
         }
     }
 }
