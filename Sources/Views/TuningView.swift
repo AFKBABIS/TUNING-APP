@@ -6,6 +6,16 @@ struct TuningView: View {
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
 
+    // Field Weakening
+    @State private var fwStartSpeed: Double = 20.0
+    @State private var fwInitialCurrent: Double = 5.0
+    @State private var fwVariableCurrent: Double = 10.0
+
+    // Expert Mode
+    @State private var expertBoard: UInt8 = 0x01
+    @State private var expertRegister: String = "00"
+    @State private var expertPayload: String = ""
+
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
@@ -75,6 +85,46 @@ struct TuningView: View {
                 Toggle("Akkuschonung (80%)", isOn: .constant(false))
             }
 
+            Section(header: Text("Field Weakening (Feldschwächung)")) {
+                VStack(alignment: .leading) {
+                    Text("Startgeschwindigkeit: \(Int(fwStartSpeed)) km/h")
+                    Slider(value: $fwStartSpeed, in: 0...35, step: 1)
+                }
+                VStack(alignment: .leading) {
+                    Text("Anfangsstrom: \(Int(fwInitialCurrent)) A")
+                    Slider(value: $fwInitialCurrent, in: 0...20, step: 1)
+                }
+                VStack(alignment: .leading) {
+                    Text("Variabler Strom: \(Int(fwVariableCurrent)) A")
+                    Slider(value: $fwVariableCurrent, in: 0...30, step: 1)
+                }
+                Button("Field Weakening anwenden") {
+                    ble.setFieldWeakening(
+                        startSpeed: Int(fwStartSpeed),
+                        initialCurrent: Int(fwInitialCurrent),
+                        variableCurrent: Int(fwVariableCurrent)
+                    )
+                }
+            }
+
+            Section(header: Text("Experten-Modus (Register Write)")) {
+                Picker("Board", selection: $expertBoard) {
+                    Text("DIS").tag(UInt8(0x01))
+                    Text("MCU").tag(UInt8(0x02))
+                    Text("BLE").tag(UInt8(0x04))
+                    Text("BMS").tag(UInt8(0x05))
+                }
+                TextField("Register (Hex, z.B. 7D)", text: $expertRegister)
+                TextField("Payload (Hex, z.B. 0100)", text: $expertPayload)
+                Button("Hex-Befehl senden") {
+                    if let reg = UInt8(expertRegister, radix: 16),
+                       let data = Data(hexString: expertPayload) {
+                        ble.sendCommand(data: CommandRegistry.writeRequest(board: expertBoard, index: reg, payload: data))
+                    }
+                }
+                .foregroundColor(.orange)
+            }
+
             Section(header: Text("Software (Firmware Update)")) {
                 Picker("Ziel-Board", selection: $selectedBoard) {
                     Text("Dashboard (DIS)").tag(UInt8(0x01))
@@ -130,7 +180,7 @@ struct TuningView: View {
                 }
             }
         } message: {
-            Text("Sind Sie absolut sicher? Dieser Vorgang kann nicht rückgängig gemacht werden und führt zum Erlöschen der Betriebserlaubnis.")
+            Text("SICHERHEITS-CHECKLISTE:\n1. Akku über 50%?\n2. Feste Bluetooth-Verbindung?\n3. Richtige Firmware geladen?\n\nACHTUNG: Dieser Vorgang kann den E-Roller unbrauchbar machen (Brick) und führt zum Erlöschen der Garantie sowie der Betriebserlaubnis.")
         }
     }
 }
