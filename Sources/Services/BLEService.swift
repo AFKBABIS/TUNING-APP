@@ -22,6 +22,13 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     // Diagnostic state
     private var diagnosticBlock: UInt8 = 0
+    private var diagnosticBoardIdx: Int = 0
+    private let diagnosticBoards: [UInt8] = [
+        CommandRegistry.boardDIS,
+        CommandRegistry.boardMCU,
+        CommandRegistry.boardBLE,
+        CommandRegistry.boardBMS
+    ]
 
     override init() {
         super.init()
@@ -91,6 +98,7 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     private func processPacket(_ data: Data) {
         guard data.count >= 4 else { return }
+        let targetBoard = data[1]
         let cmd = data[2]
         let index = data[3]
         let payload = data.dropFirst(4)
@@ -119,7 +127,7 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
                 startPolling()
             }
         case 0x04: // READ response
-            handleReadResponse(index: index, payload: payload)
+            handleReadResponse(board: targetBoard, index: index, payload: payload)
         case IAPService.cmdIapAck:
             handleIapAck(index: index)
         default:
@@ -127,9 +135,25 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         }
     }
 
-    private func handleReadResponse(index: UInt8, payload: Data) {
-        telemetry.rawRegisters[index] = payload
+    private func handleReadResponse(board: UInt8, index: UInt8, payload: Data) {
+        if telemetry.rawRegisters[board] == nil {
+            telemetry.rawRegisters[board] = [:]
+        }
+        telemetry.rawRegisters[board]?[index] = payload
 
+        switch board {
+        case CommandRegistry.boardDIS:
+            handleDisRead(index: index, payload: payload)
+        case CommandRegistry.boardMCU:
+            handleMcuRead(index: index, payload: payload)
+        case CommandRegistry.boardBMS:
+            handleBmsRead(index: index, payload: payload)
+        default:
+            break
+        }
+    }
+
+    private func handleDisRead(index: UInt8, payload: Data) {
         switch index {
         case CommandRegistry.regSpeed:
             if payload.count >= 2 {
@@ -150,17 +174,37 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
                 let odoRaw = UInt32(payload[0]) | UInt32(payload[1]) << 8 | UInt32(payload[2]) << 16 | UInt32(payload[3]) << 24
                 telemetry.totalMileage = Double(odoRaw) / 1000.0
             }
+        default:
+            break
+        }
+    }
+
+    private func handleMcuRead(index: UInt8, payload: Data) {
+        switch index {
         case CommandRegistry.regMcuTemp:
             if payload.count >= 2 {
                 telemetry.controllerTemp = Double(Int16(bitPattern: UInt16(payload[0]) | UInt16(payload[1]) << 8)) / 10.0
             }
+        case CommandRegistry.regMcuVoltage:
+            if payload.count >= 2 {
+                telemetry.voltage = Double(UInt16(payload[0]) | UInt16(payload[1]) << 8) / 100.0
+            }
+        default:
+            break
+        }
+    }
+
+    private func handleBmsRead(index: UInt8, payload: Data) {
+        switch index {
         case CommandRegistry.regBmsTemp:
             if payload.count >= 2 {
                 telemetry.batteryTemp = Double(Int16(bitPattern: UInt16(payload[0]) | UInt16(payload[1]) << 8)) / 10.0
             }
         case CommandRegistry.regBmsVoltage:
             if payload.count >= 2 {
-                telemetry.voltage = Double(UInt16(payload[0]) | UInt16(payload[1]) << 8) / 100.0
+                // telemetry.voltage is usually from MCU, but we can update if needed
+                // telemetry.voltage = Double(UInt16(payload[0]) | UInt16(payload[1]) << 8) / 100.0
+                break
             }
         default:
             break
@@ -180,7 +224,7 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
             self.pollTelemetry()
         }
 
-        Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { _ in
+        Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { _ in
             self.pollDiagnosticData()
         }
     }
@@ -193,20 +237,24 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardMCU, index: CommandRegistry.regMcuTemp, length: 2))
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardBMS, index: CommandRegistry.regBmsTemp, length: 2))
-        sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardBMS, index: CommandRegistry.regBmsVoltage, length: 2))
     }
 
     private func pollDiagnosticData() {
+        let board = diagnosticBoards[diagnosticBoardIdx]
         let blockSize: UInt8 = 0x10
         let start = diagnosticBlock * blockSize
 
         for i in 0..<blockSize {
             let reg = start + i
-            if reg > 0xA0 { break }
-            sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: reg, length: 2))
+            if reg >= 160 { break }
+            sendCommand(data: CommandRegistry.readRequest(board: board, index: reg, length: 2))
         }
 
-        diagnosticBlock = (diagnosticBlock + 1) % 10
+        diagnosticBlock += 1
+        if diagnosticBlock >= 10 {
+            diagnosticBlock = 0
+            diagnosticBoardIdx = (diagnosticBoardIdx + 1) % diagnosticBoards.count
+        }
     }
 
     func flashFirmware(data: Data, targetBoard: UInt8) {

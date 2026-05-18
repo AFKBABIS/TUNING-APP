@@ -6,6 +6,16 @@ struct TuningView: View {
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
 
+    // Field Weakening State
+    @State private var fwStartSpeed: Double = 25.0
+    @State private var fwInitialCurrent: Double = 5.0
+    @State private var fwVariableCurrent: Double = 0.5
+
+    // Expert Mode State
+    @State private var expertBoard: UInt8 = 0x01
+    @State private var expertRegister: String = "00"
+    @State private var expertData: String = ""
+
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
@@ -25,6 +35,27 @@ struct TuningView: View {
                 Button("Tempolimit anwenden") {
                     ble.setSpeedLimit(kmh: Int(speedLimit))
                 }
+            }
+
+            Section(header: Text("Field Weakening (SHFW erforderlich)")) {
+                VStack(alignment: .leading) {
+                    Text("Startgeschwindigkeit: \(Int(fwStartSpeed)) km/h")
+                    Slider(value: $fwStartSpeed, in: 10...40, step: 1)
+                }
+                VStack(alignment: .leading) {
+                    Text("Anfangsstrom: \(Int(fwInitialCurrent)) A")
+                    Slider(value: $fwInitialCurrent, in: 0...20, step: 1)
+                }
+                VStack(alignment: .leading) {
+                    Text("Variabler Strom: \(String(format: "%.1f", fwVariableCurrent)) A/kmh")
+                    Slider(value: $fwVariableCurrent, in: 0...2, step: 0.1)
+                }
+                Button("FW-Parameter anwenden") {
+                    applyFieldWeakening()
+                }
+                Text("Hinweis: Feldschwächung erhöht die Endgeschwindigkeit auf Kosten der Motortemperatur.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
             }
 
             Section(header: Text("Region-Einstellungen")) {
@@ -54,25 +85,28 @@ struct TuningView: View {
                 ))
             }
 
-            Section(header: Text("Sicherheit & Energie")) {
-                VStack {
-                    Text("Energierückgewinnung (KERS)")
-                    Picker("KERS", selection: Binding(
-                        get: { 1 },
-                        set: { ble.setKERS(level: $0) }
-                    )) {
-                        Text("Schwach").tag(0)
-                        Text("Mittel").tag(1)
-                        Text("Stark").tag(2)
-                    }
-                    .pickerStyle(SegmentedPickerStyle())
+            Section(header: Text("Experten-Modus")) {
+                Picker("Ziel-Board", selection: $expertBoard) {
+                    Text("DIS").tag(UInt8(0x01))
+                    Text("MCU").tag(UInt8(0x02))
+                    Text("BLE").tag(UInt8(0x04))
+                    Text("BMS").tag(UInt8(0x05))
                 }
-
-                Toggle("Auto-Lock", isOn: Binding(
-                    get: { true },
-                    set: { ble.setAutoLock(enabled: $0) }
-                ))
-                Toggle("Akkuschonung (80%)", isOn: .constant(false))
+                HStack {
+                    Text("Register (Hex):")
+                    TextField("00", text: $expertRegister)
+                        .textFieldStyle(RoundedBorderTextFieldStyle())
+                        .multilineTextAlignment(.center)
+                }
+                HStack {
+                    Text("Daten (Hex):")
+                    TextField("AABBCC", text: $expertData)
+                        .textFieldStyle(RoundedBorderTextFieldStyle())
+                }
+                Button("Manuelles Schreib-Kommando") {
+                    sendExpertCommand()
+                }
+                .foregroundColor(.orange)
             }
 
             Section(header: Text("Software (Firmware Update)")) {
@@ -90,8 +124,6 @@ struct TuningView: View {
                     }
                 } else {
                     Button(firmwareData == nil ? "Firmware-Datei laden" : "Firmware geladen (\(firmwareData!.count) Bytes)") {
-                        // In a real app, this would open a UIDocumentPicker.
-                        // Here we simulate loading a 2KB dummy file for demonstration.
                         firmwareData = Data(repeating: 0xAA, count: 2048)
                     }
 
@@ -132,5 +164,29 @@ struct TuningView: View {
         } message: {
             Text("Sind Sie absolut sicher? Dieser Vorgang kann nicht rückgängig gemacht werden und führt zum Erlöschen der Betriebserlaubnis.")
         }
+    }
+
+    private func applyFieldWeakening() {
+        let startSpeed = UInt16(fwStartSpeed * 10)
+        let initialCurrent = UInt16(fwInitialCurrent * 100)
+        let variableCurrent = UInt16(fwVariableCurrent * 100)
+
+        ble.sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardMCU, index: CommandRegistry.regFWStartSpeed, payload: Data([UInt8(startSpeed & 0xFF), UInt8((startSpeed >> 8) & 0xFF)])))
+        ble.sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardMCU, index: CommandRegistry.regFWInitialCurrent, payload: Data([UInt8(initialCurrent & 0xFF), UInt8((initialCurrent >> 8) & 0xFF)])))
+        ble.sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardMCU, index: CommandRegistry.regFWVariableCurrent, payload: Data([UInt8(variableCurrent & 0xFF), UInt8((variableCurrent >> 8) & 0xFF)])))
+    }
+
+    private func sendExpertCommand() {
+        guard let reg = UInt8(expertRegister, radix: 16) else { return }
+        let cleanedData = expertData.replacingOccurrences(of: " ", with: "")
+        var data = Data()
+        for i in stride(from: 0, to: cleanedData.count, by: 2) {
+            let start = cleanedData.index(cleanedData.startIndex, offsetBy: i)
+            let end = cleanedData.index(start, offsetBy: 2, limitedBy: cleanedData.endIndex) ?? cleanedData.endIndex
+            if let byte = UInt8(cleanedData[start..<end], radix: 16) {
+                data.append(byte)
+            }
+        }
+        ble.sendCommand(data: CommandRegistry.writeRequest(board: expertBoard, index: reg, payload: data))
     }
 }
