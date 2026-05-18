@@ -36,6 +36,9 @@ struct CommandRegistry {
     // Registers (MCU)
     static let regMcuTemp: UInt8 = 0x25 // Controller Temp
     static let regMcuVoltage: UInt8 = 0x1F // MCU Voltage
+    static let regFWStartSpeed: UInt8 = 0x94 // Field Weakening Start Speed
+    static let regFWInitialCurrent: UInt8 = 0x95 // Field Weakening Initial Current
+    static let regFWVariableCurrent: UInt8 = 0x96 // Field Weakening Variable Current
 
     // Registers (BMS)
     static let regBmsTemp: UInt8 = 0x1C // Battery Temp
