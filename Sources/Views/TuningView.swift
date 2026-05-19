@@ -6,6 +6,17 @@ struct TuningView: View {
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
 
+    // Field Weakening State
+    @State private var fwEnabled = false
+    @State private var fwStartSpeed: Double = 20
+    @State private var fwInitialCurrent: Double = 0
+    @State private var fwVariableCurrent: Double = 500
+
+    // Expert Mode State
+    @State private var expertBoard: UInt8 = 0x01
+    @State private var expertIndex: String = "00"
+    @State private var expertHex: String = ""
+
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
@@ -52,6 +63,35 @@ struct TuningView: View {
                     get: { false },
                     set: { ble.setTailLight(enabled: $0) }
                 ))
+            }
+
+            Section(header: Text("Feldschwächung (Field Weakening)")) {
+                Text("Erhöht die Höchstgeschwindigkeit durch Reduzierung des magnetischen Flusses im Motor. Erfordert SHFW!")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+
+                Toggle("Feldschwächung aktivieren", isOn: $fwEnabled)
+
+                if fwEnabled {
+                    VStack(alignment: .leading) {
+                        Text("Startgeschwindigkeit: \(Int(fwStartSpeed)) km/h")
+                        Slider(value: $fwStartSpeed, in: 10...35, step: 1)
+                    }
+                    VStack(alignment: .leading) {
+                        Text("Anfangsstrom: \(Int(fwInitialCurrent)) mA")
+                        Slider(value: $fwInitialCurrent, in: 0...2000, step: 100)
+                    }
+                    VStack(alignment: .leading) {
+                        Text("Variabler Strom: \(Int(fwVariableCurrent)) mA/kmh")
+                        Slider(value: $fwVariableCurrent, in: 0...1500, step: 50)
+                    }
+
+                    Button("FW-Parameter anwenden") {
+                        ble.setFieldWeakening(startSpeed: Int(fwStartSpeed),
+                                            initialCurrent: Int(fwInitialCurrent),
+                                            variableCurrent: Int(fwVariableCurrent))
+                    }
+                }
             }
 
             Section(header: Text("Sicherheit & Energie")) {
@@ -105,6 +145,32 @@ struct TuningView: View {
                 Text("WARNUNG: Das Flashen falscher Firmware kann Ihren E-Roller dauerhaft beschädigen (Brick).")
                     .font(.caption)
                     .foregroundColor(.red)
+            }
+
+            Section(header: Text("Experten-Modus (Direktzugriff)")) {
+                HStack {
+                    Picker("Board", selection: $expertBoard) {
+                        Text("DIS").tag(UInt8(0x01))
+                        Text("MCU").tag(UInt8(0x02))
+                        Text("BLE").tag(UInt8(0x04))
+                        Text("BMS").tag(UInt8(0x05))
+                    }
+                    .frame(width: 100)
+
+                    TextField("Reg (hex)", text: $expertIndex)
+                        .textFieldStyle(RoundedBorderTextFieldStyle())
+                        .frame(width: 80)
+                }
+
+                TextField("Hex-Daten (z.B. 01 02 FF)", text: $expertHex)
+                    .textFieldStyle(RoundedBorderTextFieldStyle())
+                    .font(.system(.body, design: .monospaced))
+
+                Button("Register schreiben") {
+                    if let idx = UInt8(expertIndex, radix: 16) {
+                        ble.writeHexData(board: expertBoard, index: idx, hexString: expertHex)
+                    }
+                }
             }
 
             Section {

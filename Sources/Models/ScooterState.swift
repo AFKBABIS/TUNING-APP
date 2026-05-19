@@ -19,4 +19,9 @@ class ScooterState: ObservableObject {
     @Published var mcuVersion: String = ""
     @Published var bleVersion: String = ""
     @Published var bmsVersion: String = ""
+
+    @Published var driveMode: String = "Sport"
+    @Published var isLocked: Bool = false
+    @Published var cruiseControlEnabled: Bool = false
+    @Published var tcsEnabled: Bool = false
 }
