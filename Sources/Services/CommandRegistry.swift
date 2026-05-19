@@ -30,16 +30,20 @@ struct CommandRegistry {
     static let regCurrent: UInt8 = 0xBD
     static let regOdometer: UInt8 = 0xB7
     static let regKersLevel: UInt8 = 0x82
-    static let regFeatures: UInt8 = 0x7D // Cruise, Auto-Lock, Tail Light, etc.
-    static let regTCS: UInt8 = 0x7C
+    static let regFeatures: UInt8 = 0x7D // Cruise (bit 3), Auto-Lock (bit 2), Tail Light (bit 10), etc.
+    static let regTCS: UInt8 = 0x7C // Traction Control (bit 13)
 
     // Registers (MCU)
     static let regMcuTemp: UInt8 = 0x25 // Controller Temp
     static let regMcuVoltage: UInt8 = 0x1F // MCU Voltage
+    static let regFwStartSpeed: UInt8 = 0x94
+    static let regFwInitialCurrent: UInt8 = 0x95
+    static let regFwVariableCurrent: UInt8 = 0x96
 
     // Registers (BMS)
     static let regBmsTemp: UInt8 = 0x1C // Battery Temp
     static let regBmsVoltage: UInt8 = 0x1A // Battery Voltage
+    static let regBmsCell1: UInt8 = 0x40 // Cell voltages start at 0x40
 
     // Registers (BLE)
     static let regPowerOff: UInt8 = 0x46

@@ -2,18 +2,61 @@ import SwiftUI
 
 struct DiagnosticDataView: View {
     @ObservedObject var ble: BLEService
+    @State private var selectedBoard: UInt8 = 0x01
 
     var body: some View {
         List {
-            Section(header: Text("Echtzeit-Register (Live)")) {
-                ForEach(0..<100, id: \.self) { index in
-                    let regIdx = UInt8(index)
+            Section {
+                Picker("Hardware Board", selection: $selectedBoard) {
+                    Text("DIS").tag(UInt8(0x01))
+                    Text("MCU").tag(UInt8(0x02))
+                    Text("BLE").tag(UInt8(0x04))
+                    Text("BMS").tag(UInt8(0x05))
+                }
+                .pickerStyle(SegmentedPickerStyle())
+            }
+
+            Section(header: Text("Register (Live)")) {
+                let registers = ble.telemetry.rawRegisters[selectedBoard] ?? [:]
+                let sortedIndices = registers.keys.sorted()
+
+                if sortedIndices.isEmpty {
+                    Text("Keine Daten für dieses Board empfangen.")
+                        .foregroundColor(.secondary)
+                } else {
+                    ForEach(sortedIndices, id: \.self) { regIdx in
+                        HStack {
+                            Text(String(format: "0x%02X", regIdx))
+                                .font(.system(.body, design: .monospaced))
+                                .foregroundColor(.blue)
+                            Spacer()
+                            Text(formatValue(registers[regIdx]))
+                                .font(.system(.body, design: .monospaced))
+                        }
+                    }
+                }
+            }
+
+            Section(header: Text("Zellspannungen (BMS)")) {
+                if ble.telemetry.cellVoltages.isEmpty {
+                    Text("Warte auf BMS-Daten...")
+                        .foregroundColor(.secondary)
+                } else {
+                    ForEach(0..<ble.telemetry.cellVoltages.count, id: \.self) { i in
+                        HStack {
+                            Text("Zelle \(i + 1)")
+                            Spacer()
+                            Text(String(format: "%.3f V", ble.telemetry.cellVoltages[i]))
+                        }
+                    }
+
+                    let minV = ble.telemetry.cellVoltages.min() ?? 0
+                    let maxV = ble.telemetry.cellVoltages.max() ?? 0
                     HStack {
-                        Text(String(format: "Register 0x%02X", regIdx))
-                            .font(.system(.body, design: .monospaced))
+                        Text("Zelldifferenz")
                         Spacer()
-                        Text(formatValue(ble.telemetry.rawRegisters[regIdx]))
-                            .foregroundColor(.secondary)
+                        Text(String(format: "%.3f V", maxV - minV))
+                            .foregroundColor(maxV - minV > 0.05 ? .red : .green)
                     }
                 }
             }
@@ -30,9 +73,6 @@ struct DiagnosticDataView: View {
                     Text("Normal")
                         .foregroundColor(.green)
                 }
-                Text("Einzelne Zellspannungen werden bei Verbindung mit dem BMS automatisch abgefragt.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
             }
         }
         .navigationTitle("Diagnose")
