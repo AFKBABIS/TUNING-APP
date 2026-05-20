@@ -6,6 +6,16 @@ struct TuningView: View {
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
 
+    // Field Weakening State
+    @State private var fwStartSpeed: Double = 20.0
+    @State private var fwInitialCurrent: Double = 500.0 // mA
+    @State private var fwVariableCurrent: Double = 100.0 // mA/kmh
+
+    // Expert Mode State
+    @State private var expertBoard: UInt8 = 0x01
+    @State private var expertIndex: String = "00"
+    @State private var expertHex: String = ""
+
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
@@ -25,6 +35,27 @@ struct TuningView: View {
                 Button("Tempolimit anwenden") {
                     ble.setSpeedLimit(kmh: Int(speedLimit))
                 }
+            }
+
+            Section(header: Text("Feldschwächung (Field Weakening)")) {
+                VStack(alignment: .leading) {
+                    Text("Startgeschwindigkeit: \(Int(fwStartSpeed)) km/h")
+                    Slider(value: $fwStartSpeed, in: 0...35, step: 1)
+
+                    Text("Initialstrom: \(Int(fwInitialCurrent)) mA")
+                    Slider(value: $fwInitialCurrent, in: 0...3000, step: 100)
+
+                    Text("Variabler Strom: \(Int(fwVariableCurrent)) mA")
+                    Slider(value: $fwVariableCurrent, in: 0...2000, step: 50)
+                }
+
+                Button("Feldschwächung anwenden") {
+                    ble.setFieldWeakening(startSpeed: Int(fwStartSpeed), initialCurrent: Int(fwInitialCurrent), variableCurrent: Int(fwVariableCurrent))
+                }
+
+                Text("Hinweis: Nur für SHFW kompatible Controller.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
             }
 
             Section(header: Text("Region-Einstellungen")) {
@@ -54,25 +85,35 @@ struct TuningView: View {
                 ))
             }
 
-            Section(header: Text("Sicherheit & Energie")) {
-                VStack {
-                    Text("Energierückgewinnung (KERS)")
-                    Picker("KERS", selection: Binding(
-                        get: { 1 },
-                        set: { ble.setKERS(level: $0) }
-                    )) {
-                        Text("Schwach").tag(0)
-                        Text("Mittel").tag(1)
-                        Text("Stark").tag(2)
-                    }
-                    .pickerStyle(SegmentedPickerStyle())
+            Section(header: Text("Experten-Modus")) {
+                Picker("Board", selection: $expertBoard) {
+                    Text("DIS").tag(UInt8(0x01))
+                    Text("MCU").tag(UInt8(0x02))
+                    Text("BLE").tag(UInt8(0x04))
+                    Text("BMS").tag(UInt8(0x05))
+                }
+                .pickerStyle(SegmentedPickerStyle())
+
+                HStack {
+                    Text("Index (Hex):")
+                    TextField("00", text: $expertIndex)
+                        .textFieldStyle(RoundedBorderTextFieldStyle())
+                        .multilineTextAlignment(.center)
+                        .frame(width: 60)
                 }
 
-                Toggle("Auto-Lock", isOn: Binding(
-                    get: { true },
-                    set: { ble.setAutoLock(enabled: $0) }
-                ))
-                Toggle("Akkuschonung (80%)", isOn: .constant(false))
+                HStack {
+                    Text("Daten (Hex):")
+                    TextField("z.B. 01 02 AA", text: $expertHex)
+                        .textFieldStyle(RoundedBorderTextFieldStyle())
+                }
+
+                Button("Register schreiben") {
+                    if let idx = UInt8(expertIndex, radix: 16) {
+                        ble.writeCustomRegister(board: expertBoard, index: idx, hexData: expertHex)
+                    }
+                }
+                .foregroundColor(.orange)
             }
 
             Section(header: Text("Software (Firmware Update)")) {
@@ -91,7 +132,6 @@ struct TuningView: View {
                 } else {
                     Button(firmwareData == nil ? "Firmware-Datei laden" : "Firmware geladen (\(firmwareData!.count) Bytes)") {
                         // In a real app, this would open a UIDocumentPicker.
-                        // Here we simulate loading a 2KB dummy file for demonstration.
                         firmwareData = Data(repeating: 0xAA, count: 2048)
                     }
 
@@ -130,7 +170,13 @@ struct TuningView: View {
                 }
             }
         } message: {
-            Text("Sind Sie absolut sicher? Dieser Vorgang kann nicht rückgängig gemacht werden und führt zum Erlöschen der Betriebserlaubnis.")
+            VStack {
+                Text("Bitte beachten Sie die folgenden Sicherheitsvorgaben:")
+                Text("• Akku über 50%")
+                Text("• Feste Bluetooth Verbindung")
+                Text("• E-Roller nicht ausschalten")
+                Text("\nSind Sie absolut sicher? Dieser Vorgang führt zum Erlöschen der Betriebserlaubnis.")
+            }
         }
     }
 }
