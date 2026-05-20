@@ -91,6 +91,7 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     private func processPacket(_ data: Data) {
         guard data.count >= 4 else { return }
+        let boardId = data[1]
         let cmd = data[2]
         let index = data[3]
         let payload = data.dropFirst(4)
@@ -119,7 +120,7 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
                 startPolling()
             }
         case 0x04: // READ response
-            handleReadResponse(index: index, payload: payload)
+            handleReadResponse(boardId: boardId, index: index, payload: payload)
         case IAPService.cmdIapAck:
             handleIapAck(index: index)
         default:
@@ -127,8 +128,14 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         }
     }
 
-    private func handleReadResponse(index: UInt8, payload: Data) {
-        telemetry.rawRegisters[index] = payload
+    private func handleReadResponse(boardId: UInt8, index: UInt8, payload: Data) {
+        if telemetry.rawRegisters[boardId] == nil {
+            telemetry.rawRegisters[boardId] = [:]
+        }
+        telemetry.rawRegisters[boardId]?[index] = payload
+
+        // Only process main telemetry if it comes from the expected board
+        guard boardId == CommandRegistry.boardDIS || boardId == CommandRegistry.boardMCU || boardId == CommandRegistry.boardBMS else { return }
 
         switch index {
         case CommandRegistry.regSpeed:
@@ -267,6 +274,38 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     func setAutoLock(enabled: Bool) {
         sendCommand(data: CommandRegistry.writeBitRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regFeatures, bit: 2, value: enabled))
+    }
+
+    func setFieldWeakening(startSpeed: Int, initialCurrent: Int, variableCurrent: Int) {
+        // Start Speed (0x94)
+        sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardMCU, index: 0x94, payload: Data([UInt8(startSpeed)])))
+
+        // Initial Current (0x95) - 16-bit LE
+        let initCurr = UInt16(initialCurrent)
+        sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardMCU, index: 0x95, payload: Data([UInt8(initCurr & 0xFF), UInt8((initCurr >> 8) & 0xFF)])))
+
+        // Variable Current (0x96)
+        sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardMCU, index: 0x96, payload: Data([UInt8(variableCurrent)])))
+    }
+
+    func writeCustomRegister(board: UInt8, index: UInt8, hexData: String) {
+        // Remove spaces and convert hex to Data
+        let cleaned = hexData.replacingOccurrences(of: " ", with: "")
+        guard cleaned.count % 2 == 0 else { return }
+
+        var data = Data()
+        var index_h = cleaned.startIndex
+        for _ in 0..<cleaned.count / 2 {
+            let nextIndex = cleaned.index(index_h, offsetBy: 2)
+            if let byte = UInt8(cleaned[index_h..<nextIndex], radix: 16) {
+                data.append(byte)
+            }
+            index_h = nextIndex
+        }
+
+        if !data.isEmpty {
+            sendCommand(data: CommandRegistry.writeRequest(board: board, index: index, payload: data))
+        }
     }
 
     func lock() {
