@@ -7,7 +7,7 @@ struct BatteryDetailView: View {
         List {
             Section(header: Text("Allgemeiner Status")) {
                 HStack {
-                    Text("Prozent")
+                    Text("Ladestand")
                     Spacer()
                     Text("\(ble.telemetry.batteryPercentage)%")
                 }
@@ -21,15 +21,30 @@ struct BatteryDetailView: View {
                     Spacer()
                     Text(String(format: "%.1f °C", ble.telemetry.batteryTemp))
                 }
+                HStack {
+                    Text("Stromstärke")
+                    Spacer()
+                    Text(String(format: "%.2f A", ble.telemetry.current))
+                }
             }
 
-            Section(header: Text("Zellspannungen (Geschätzt)")) {
-                ForEach(1...10, id: \.self) { cell in
-                    HStack {
-                        Text("Zelle \(cell)")
-                        Spacer()
-                        Text(String(format: "%.3f V", ble.telemetry.voltage / 10.0))
-                            .foregroundColor(.secondary)
+            Section(header: Text("Einzelzellspannungen")) {
+                let bmsRegs = ble.telemetry.rawRegisters[0x05] ?? [:]
+                if bmsRegs.isEmpty {
+                    Text("Keine Daten verfügbar. Bitte warten...")
+                        .foregroundColor(.secondary)
+                } else {
+                    ForEach(0x40...0x4F, id: \.self) { reg in
+                        let regIdx = UInt8(reg)
+                        if let data = bmsRegs[regIdx], data.count >= 2 {
+                            let voltage = Double(UInt16(data[0]) | UInt16(data[1]) << 8) / 1000.0
+                            HStack {
+                                Text("Zelle \(reg - 0x3F)")
+                                Spacer()
+                                Text(String(format: "%.3f V", voltage))
+                                    .foregroundColor(.secondary)
+                            }
+                        }
                     }
                 }
             }

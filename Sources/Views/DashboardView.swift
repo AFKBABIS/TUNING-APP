@@ -79,10 +79,10 @@ struct DashboardView: View {
                         ble.startScanning()
                     }
                 }) {
-                    Text(ble.scooterState.connectionState == .disconnected ? "Verbinden" : "Verbunden")
+                    Text(connectionStatusText)
                         .frame(maxWidth: .infinity)
                         .padding()
-                        .background(ble.scooterState.connectionState == .connected ? Color.green : Color.blue)
+                        .background(connectionStatusColor)
                         .foregroundColor(.white)
                         .cornerRadius(10)
                 }
@@ -91,5 +91,19 @@ struct DashboardView: View {
             .padding()
             .navigationBarHidden(true)
         }
+    }
+
+    private var connectionStatusText: String {
+        switch ble.scooterState.connectionState {
+        case .disconnected: return "Verbinden"
+        case .scanning: return "Suche..."
+        case .connecting: return "Verbinde..."
+        case .authenticating: return "Authentifizierung..."
+        case .connected: return "Verbunden"
+        }
+    }
+
+    private var connectionStatusColor: Color {
+        ble.scooterState.connectionState == .connected ? Color.green : Color.blue
     }
 }
