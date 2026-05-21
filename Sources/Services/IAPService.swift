@@ -24,6 +24,17 @@ class IAPService {
         return data
     }
 
+    func createCrcPacket(targetBoard: UInt8, crc: UInt16) -> Data {
+        var data = Data([0x3E, targetBoard, IAPService.cmdIapCrc, 0x00, 0x02])
+        data.append(UInt8((crc >> 8) & 0xFF))
+        data.append(UInt8(crc & 0xFF))
+        return data
+    }
+
+    func createResetPacket(targetBoard: UInt8) -> Data {
+        return Data([0x3E, targetBoard, IAPService.cmdIapReset, 0x00, 0x00])
+    }
+
     func createDataPackets(targetBoard: UInt8, firmwareData: Data) -> [Data] {
         let chunkSize = 128
         var packets: [Data] = []

@@ -12,10 +12,10 @@ struct InfoView: View {
             }
 
             Section(header: Text("Firmware-Versionen")) {
-                InfoRow(label: "Dashboard", value: ble.scooterState.dashboardVersion)
-                InfoRow(label: "Controller", value: ble.scooterState.mcuVersion)
-                InfoRow(label: "Bluetooth", value: ble.scooterState.bleVersion)
-                InfoRow(label: "Batterie (BMS)", value: ble.scooterState.bmsVersion)
+                InfoRow(label: "Dashboard (DIS)", value: ble.scooterState.dashboardVersion.isEmpty ? "Unbekannt" : ble.scooterState.dashboardVersion)
+                InfoRow(label: "Controller (MCU)", value: ble.scooterState.mcuVersion.isEmpty ? "Unbekannt" : ble.scooterState.mcuVersion)
+                InfoRow(label: "Bluetooth (BLE)", value: ble.scooterState.bleVersion.isEmpty ? "Unbekannt" : ble.scooterState.bleVersion)
+                InfoRow(label: "Batterie (BMS)", value: ble.scooterState.bmsVersion.isEmpty ? "Unbekannt" : ble.scooterState.bmsVersion)
             }
 
             Section(header: Text("Batteriedetails")) {
