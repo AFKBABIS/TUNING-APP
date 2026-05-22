@@ -6,6 +6,16 @@ struct TuningView: View {
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
 
+    // Field Weakening State
+    @State private var fwStartSpeed: Double = 20.0
+    @State private var fwInitialCurrent: Double = 5.0
+    @State private var fwVariableCurrent: Double = 2.0
+
+    // Expert Mode State
+    @State private var expertBoard: UInt8 = 0x01
+    @State private var expertIndex: String = "00"
+    @State private var expertPayload: String = ""
+
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
@@ -75,6 +85,69 @@ struct TuningView: View {
                 Toggle("Akkuschonung (80%)", isOn: .constant(false))
             }
 
+            Section(header: Text("Feldschwächung (Field Weakening)")) {
+                Text("Ermöglicht höhere Geschwindigkeiten auf Kosten der Effizienz und Motortemperatur. Erfordert SHFW.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+
+                VStack {
+                    HStack {
+                        Text("Startgeschwindigkeit")
+                        Spacer()
+                        Text("\(Int(fwStartSpeed)) km/h")
+                    }
+                    Slider(value: $fwStartSpeed, in: 10...30, step: 1)
+
+                    HStack {
+                        Text("Anfangsstrom")
+                        Spacer()
+                        Text("\(Int(fwInitialCurrent)) A")
+                    }
+                    Slider(value: $fwInitialCurrent, in: 0...15, step: 1)
+
+                    HStack {
+                        Text("Variabler Strom")
+                        Spacer()
+                        Text("\(Int(fwVariableCurrent)) A")
+                    }
+                    Slider(value: $fwVariableCurrent, in: 0...10, step: 1)
+                }
+
+                Button("Feldschwächung anwenden") {
+                    ble.setFieldWeakening(startSpeed: Int(fwStartSpeed), initialCurrent: Int(fwInitialCurrent), variableCurrent: Int(fwVariableCurrent))
+                }
+            }
+
+            Section(header: Text("Experten-Modus")) {
+                Picker("Ziel-Board", selection: $expertBoard) {
+                    Text("DIS").tag(UInt8(0x01))
+                    Text("MCU").tag(UInt8(0x02))
+                    Text("BLE").tag(UInt8(0x04))
+                    Text("BMS").tag(UInt8(0x05))
+                }
+                .pickerStyle(SegmentedPickerStyle())
+
+                HStack {
+                    Text("Register (Hex)")
+                    TextField("00", text: $expertIndex)
+                        .multilineTextAlignment(.trailing)
+                        .font(.system(.body, design: .monospaced))
+                }
+
+                HStack {
+                    Text("Payload (Hex)")
+                    TextField("FF 00...", text: $expertPayload)
+                        .multilineTextAlignment(.trailing)
+                        .font(.system(.body, design: .monospaced))
+                }
+
+                Button("Hex-Kommando senden") {
+                    if let idx = UInt8(expertIndex, radix: 16) {
+                        ble.expertWrite(board: expertBoard, index: idx, hexString: expertPayload)
+                    }
+                }
+            }
+
             Section(header: Text("Software (Firmware Update)")) {
                 Picker("Ziel-Board", selection: $selectedBoard) {
                     Text("Dashboard (DIS)").tag(UInt8(0x01))
@@ -130,7 +203,7 @@ struct TuningView: View {
                 }
             }
         } message: {
-            Text("Sind Sie absolut sicher? Dieser Vorgang kann nicht rückgängig gemacht werden und führt zum Erlöschen der Betriebserlaubnis.")
+            Text("Bitte prüfen Sie folgendes:\n1. Akku über 50%\n2. Stabiler Stand\n3. Korrektes Board gewählt\n\nDieser Vorgang kann nicht rückgängig gemacht werden und führt zum Erlöschen der Betriebserlaubnis.")
         }
     }
 }
