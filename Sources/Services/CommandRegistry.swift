@@ -24,6 +24,11 @@ struct CommandRegistry {
     static let regSerialNumber: UInt8 = 0x10
     static let regSpeed: UInt8 = 0x26
     static let regSpeedLimit: UInt8 = 0x93
+
+    // Field Weakening (SHFW)
+    static let regFwStartSpeed: UInt8 = 0x94
+    static let regFwInitialCurrent: UInt8 = 0x95
+    static let regFwVariableCurrent: UInt8 = 0x96
     static let regBatteryPercentage: UInt8 = 0xB5
     static let regTotalMileage: UInt8 = 0xB7
     static let regRidingMode: UInt8 = 0x74
