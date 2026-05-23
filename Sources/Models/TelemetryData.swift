@@ -16,5 +16,12 @@ struct TelemetryData {
     var ridingMode: Int = 0 // 0: Eco, 1: Drive, 2: Sport
 
     // Store all polled registers for deep diagnostic
-    var rawRegisters: [UInt8: Data] = [:]
+    // Key 1: Board ID (DIS: 0x01, MCU: 0x02, BLE: 0x04, BMS: 0x05)
+    // Key 2: Register Index
+    var rawRegisters: [UInt8: [UInt8: Data]] = [
+        0x01: [:],
+        0x02: [:],
+        0x04: [:],
+        0x05: [:]
+    ]
 }

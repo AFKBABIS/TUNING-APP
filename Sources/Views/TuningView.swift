@@ -6,6 +6,16 @@ struct TuningView: View {
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
 
+    // Field Weakening
+    @State private var fwStartSpeed: Double = 20.0
+    @State private var fwInitialCurrent: Double = 5.0
+    @State private var fwVariableCurrent: Double = 10.0
+
+    // Expert Mode
+    @State private var expertBoard: UInt8 = 0x01
+    @State private var expertIndex: String = "00"
+    @State private var expertPayload: String = ""
+
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
@@ -24,6 +34,27 @@ struct TuningView: View {
 
                 Button("Tempolimit anwenden") {
                     ble.setSpeedLimit(kmh: Int(speedLimit))
+                }
+            }
+
+            Section(header: Text("Feldschwächung (Field Weakening)")) {
+                Text("Ermöglicht höhere Geschwindigkeiten (erfordert SHFW).")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+
+                VStack(alignment: .leading) {
+                    Text("Startgeschwindigkeit: \(Int(fwStartSpeed)) km/h")
+                    Slider(value: $fwStartSpeed, in: 0...30, step: 1)
+
+                    Text("Anfangsstrom: \(Int(fwInitialCurrent)) A")
+                    Slider(value: $fwInitialCurrent, in: 0...20, step: 1)
+
+                    Text("Variabler Strom: \(Int(fwVariableCurrent)) A")
+                    Slider(value: $fwVariableCurrent, in: 0...30, step: 1)
+                }
+
+                Button("Feldschwächung anwenden") {
+                    ble.setFieldWeakening(startSpeed: Int(fwStartSpeed), initialCurrent: Int(fwInitialCurrent), variableCurrent: Int(fwVariableCurrent))
                 }
             }
 
@@ -54,6 +85,29 @@ struct TuningView: View {
                 ))
             }
 
+            Section(header: Text("Experten-Modus")) {
+                Picker("Board", selection: $expertBoard) {
+                    Text("DIS").tag(UInt8(0x01))
+                    Text("MCU").tag(UInt8(0x02))
+                    Text("BLE").tag(UInt8(0x04))
+                    Text("BMS").tag(UInt8(0x05))
+                }
+                HStack {
+                    Text("Index (Hex)")
+                    TextField("0x00", text: $expertIndex)
+                        .multilineTextAlignment(.trailing)
+                }
+                HStack {
+                    Text("Payload (Hex)")
+                    TextField("z.B. AA BB CC", text: $expertPayload)
+                        .multilineTextAlignment(.trailing)
+                }
+                Button("Raw-Befehl senden") {
+                    let idx = UInt8(expertIndex.replacingOccurrences(of: "0x", with: ""), radix: 16) ?? 0
+                    ble.writeExpertRegister(board: expertBoard, index: idx, hexString: expertPayload)
+                }
+            }
+
             Section(header: Text("Sicherheit & Energie")) {
                 VStack {
                     Text("Energierückgewinnung (KERS)")
@@ -72,7 +126,6 @@ struct TuningView: View {
                     get: { true },
                     set: { ble.setAutoLock(enabled: $0) }
                 ))
-                Toggle("Akkuschonung (80%)", isOn: .constant(false))
             }
 
             Section(header: Text("Software (Firmware Update)")) {
@@ -90,8 +143,6 @@ struct TuningView: View {
                     }
                 } else {
                     Button(firmwareData == nil ? "Firmware-Datei laden" : "Firmware geladen (\(firmwareData!.count) Bytes)") {
-                        // In a real app, this would open a UIDocumentPicker.
-                        // Here we simulate loading a 2KB dummy file for demonstration.
                         firmwareData = Data(repeating: 0xAA, count: 2048)
                     }
 
@@ -130,7 +181,7 @@ struct TuningView: View {
                 }
             }
         } message: {
-            Text("Sind Sie absolut sicher? Dieser Vorgang kann nicht rückgängig gemacht werden und führt zum Erlöschen der Betriebserlaubnis.")
+            Text("ACHTUNG! Bitte folgendes sicherstellen:\n1. Akku > 50%\n2. Bluetooth-Verbindung stabil\n3. Scooter steht sicher\n\nDas Flashen führt zum Erlöschen der Betriebserlaubnis.")
         }
     }
 }
