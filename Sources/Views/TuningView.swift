@@ -6,6 +6,16 @@ struct TuningView: View {
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
 
+    // Field Weakening State
+    @State private var fwStartSpeed: Double = 20.0
+    @State private var fwInitialCurrent: Double = 5.0
+    @State private var fwVariableCurrent: Double = 15.0
+
+    // Expert Mode State
+    @State private var expertBoard: UInt8 = 0x01
+    @State private var expertRegister: String = "00"
+    @State private var expertPayload: String = ""
+
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
@@ -24,6 +34,24 @@ struct TuningView: View {
 
                 Button("Tempolimit anwenden") {
                     ble.setSpeedLimit(kmh: Int(speedLimit))
+                }
+            }
+
+            Section(header: Text("Field Weakening (SHFW)")) {
+                VStack(alignment: .leading) {
+                    Text("Startgeschwindigkeit: \(Int(fwStartSpeed)) km/h")
+                    Slider(value: $fwStartSpeed, in: 0...40, step: 1)
+
+                    Text("Anfangsstrom: \(String(format: "%.1f", fwInitialCurrent)) A")
+                    Slider(value: $fwInitialCurrent, in: 0...30, step: 0.5)
+
+                    Text("Variabler Strom: \(String(format: "%.1f", fwVariableCurrent)) A")
+                    Slider(value: $fwVariableCurrent, in: 0...40, step: 0.5)
+                }
+                .font(.caption)
+
+                Button("SHFW Einstellungen anwenden") {
+                    ble.setFieldWeakening(startSpeed: Int(fwStartSpeed), initialCurrent: fwInitialCurrent, variableCurrent: fwVariableCurrent)
                 }
             }
 
@@ -75,6 +103,36 @@ struct TuningView: View {
                 Toggle("Akkuschonung (80%)", isOn: .constant(false))
             }
 
+            Section(header: Text("Experten-Modus (Direktes Schreiben)")) {
+                Picker("Board", selection: $expertBoard) {
+                    Text("DIS").tag(UInt8(0x01))
+                    Text("MCU").tag(UInt8(0x02))
+                    Text("BLE").tag(UInt8(0x04))
+                    Text("BMS").tag(UInt8(0x05))
+                }
+
+                HStack {
+                    Text("Register (Hex)")
+                    TextField("00", text: $expertRegister)
+                        .multilineTextAlignment(.trailing)
+                        .font(.system(.body, design: .monospaced))
+                }
+
+                HStack {
+                    Text("Daten (Hex)")
+                    TextField("FF00...", text: $expertPayload)
+                        .multilineTextAlignment(.trailing)
+                        .font(.system(.body, design: .monospaced))
+                }
+
+                Button("Befehl senden") {
+                    if let reg = UInt8(expertRegister, radix: 16) {
+                        ble.writeRawRegister(board: expertBoard, index: reg, hexString: expertPayload)
+                    }
+                }
+                .foregroundColor(.orange)
+            }
+
             Section(header: Text("Software (Firmware Update)")) {
                 Picker("Ziel-Board", selection: $selectedBoard) {
                     Text("Dashboard (DIS)").tag(UInt8(0x01))
@@ -114,6 +172,7 @@ struct TuningView: View {
             }
         }
         .navigationTitle("Tuning")
+        .navigationBarTitleDisplayMode(.inline)
         .alert("Ausschalten", isPresented: $showingPowerOffAlert) {
             Button("Abbrechen", role: .cancel) {}
             Button("Ausschalten", role: .destructive) {
