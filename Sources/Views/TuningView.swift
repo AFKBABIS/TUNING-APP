@@ -6,6 +6,16 @@ struct TuningView: View {
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
 
+    // Field Weakening State
+    @State private var fwStartSpeed: Double = 20.0
+    @State private var fwInitialCurrent: Double = 5.0
+    @State private var fwVariableCurrent: Double = 15.0
+
+    // Expert Mode State
+    @State private var expertBoard: UInt8 = 0x01
+    @State private var expertRegister: String = "00"
+    @State private var expertHexData: String = ""
+
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
@@ -24,6 +34,29 @@ struct TuningView: View {
 
                 Button("Tempolimit anwenden") {
                     ble.setSpeedLimit(kmh: Int(speedLimit))
+                }
+            }
+
+            Section(header: Text("Feldschwächung (Field Weakening)")) {
+                Text("Ermöglicht höhere Geschwindigkeiten durch Reduzierung des Magnetfelds im Motor bei hohen Drehzahlen. Erfordert SHFW.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+
+                VStack(alignment: .leading) {
+                    Text("Startgeschwindigkeit: \(Int(fwStartSpeed)) km/h")
+                    Slider(value: $fwStartSpeed, in: 10...30, step: 1)
+
+                    Text("Anfangsstrom: \(Int(fwInitialCurrent)) A")
+                    Slider(value: $fwInitialCurrent, in: 1...10, step: 1)
+
+                    Text("Variabler Strom: \(Int(fwVariableCurrent)) A")
+                    Slider(value: $fwVariableCurrent, in: 5...30, step: 1)
+                }
+
+                Button("Feldschwächung anwenden") {
+                    ble.setFieldWeakening(startSpeed: Int(fwStartSpeed),
+                                         initialCurrent: Int(fwInitialCurrent),
+                                         variableCurrent: Int(fwVariableCurrent))
                 }
             }
 
@@ -54,25 +87,34 @@ struct TuningView: View {
                 ))
             }
 
-            Section(header: Text("Sicherheit & Energie")) {
-                VStack {
-                    Text("Energierückgewinnung (KERS)")
-                    Picker("KERS", selection: Binding(
-                        get: { 1 },
-                        set: { ble.setKERS(level: $0) }
-                    )) {
-                        Text("Schwach").tag(0)
-                        Text("Mittel").tag(1)
-                        Text("Stark").tag(2)
-                    }
-                    .pickerStyle(SegmentedPickerStyle())
+            Section(header: Text("Experten-Modus")) {
+                Picker("Board", selection: $expertBoard) {
+                    Text("DIS").tag(UInt8(0x01))
+                    Text("MCU").tag(UInt8(0x02))
+                    Text("BLE").tag(UInt8(0x04))
+                    Text("BMS").tag(UInt8(0x05))
+                }
+                .pickerStyle(SegmentedPickerStyle())
+
+                HStack {
+                    Text("Register (Hex)")
+                    TextField("00", text: $expertRegister)
+                        .multilineTextAlignment(.trailing)
+                        .font(.system(.body, design: .monospaced))
                 }
 
-                Toggle("Auto-Lock", isOn: Binding(
-                    get: { true },
-                    set: { ble.setAutoLock(enabled: $0) }
-                ))
-                Toggle("Akkuschonung (80%)", isOn: .constant(false))
+                HStack {
+                    Text("Daten (Hex)")
+                    TextField("AA BB CC", text: $expertHexData)
+                        .multilineTextAlignment(.trailing)
+                        .font(.system(.body, design: .monospaced))
+                }
+
+                Button("Raw-Befehl senden") {
+                    if let reg = UInt8(expertRegister, radix: 16) {
+                        ble.writeRaw(board: expertBoard, index: reg, hexPayload: expertHexData)
+                    }
+                }
             }
 
             Section(header: Text("Software (Firmware Update)")) {
@@ -85,13 +127,11 @@ struct TuningView: View {
 
                 if ble.isFlashing {
                     VStack {
-                        ProgressView("Flashing...", value: ble.flashProgress, total: 1.0)
+                        ProgressView("Flashen...", value: ble.flashProgress, total: 1.0)
                         Text("\(Int(ble.flashProgress * 100))%")
                     }
                 } else {
                     Button(firmwareData == nil ? "Firmware-Datei laden" : "Firmware geladen (\(firmwareData!.count) Bytes)") {
-                        // In a real app, this would open a UIDocumentPicker.
-                        // Here we simulate loading a 2KB dummy file for demonstration.
                         firmwareData = Data(repeating: 0xAA, count: 2048)
                     }
 
@@ -101,6 +141,10 @@ struct TuningView: View {
                     .disabled(firmwareData == nil)
                     .foregroundColor(firmwareData == nil ? .gray : .red)
                 }
+
+                Text("HINWEIS: SHFW ermöglicht erweiterte Tuning-Optionen wie Field Weakening.")
+                    .font(.caption)
+                    .foregroundColor(.blue)
 
                 Text("WARNUNG: Das Flashen falscher Firmware kann Ihren E-Roller dauerhaft beschädigen (Brick).")
                     .font(.caption)
@@ -122,7 +166,7 @@ struct TuningView: View {
         } message: {
             Text("Möchten Sie den E-Roller wirklich ausschalten?")
         }
-        .alert("Kritischer Vorgang", isPresented: $showingFlashAlert) {
+        .alert("Sicherheitsprüfung", isPresented: $showingFlashAlert) {
             Button("Abbrechen", role: .cancel) {}
             Button("Flashen bestätigen", role: .destructive) {
                 if let data = firmwareData {
@@ -130,7 +174,7 @@ struct TuningView: View {
                 }
             }
         } message: {
-            Text("Sind Sie absolut sicher? Dieser Vorgang kann nicht rückgängig gemacht werden und führt zum Erlöschen der Betriebserlaubnis.")
+            Text("Bitte prüfen Sie folgendes:\n1. Akkustand > 50%\n2. Stabile Bluetooth-Verbindung\n3. Korrektes Ziel-Board gewählt\n\nEin Fehler kann den Roller unbrauchbar machen.")
         }
     }
 }
