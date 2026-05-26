@@ -5,6 +5,15 @@ struct TuningView: View {
     @State private var speedLimit: Double = 25.0
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
+    @State private var showingSafetyChecklist = false
+    @State private var safetyConfirmed_battery = false
+    @State private var safetyConfirmed_stability = false
+    @State private var safetyConfirmed_cable = false
+
+    // Field Weakening State
+    @State private var fwStartSpeed: Double = 20.0
+    @State private var fwInitialCurrent: Double = 5.0
+    @State private var fwVariableCurrent: Double = 10.0
 
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
@@ -75,6 +84,54 @@ struct TuningView: View {
                 Toggle("Akkuschonung (80%)", isOn: .constant(false))
             }
 
+            Section(header: Text("Feldschwächung (Field Weakening)")) {
+                VStack(alignment: .leading) {
+                    Text("Die Feldschwächung ermöglicht höhere Endgeschwindigkeiten, indem das Magnetfeld des Motors bei hohen Drehzahlen gezielt geschwächt wird.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+
+                    Divider().padding(.vertical, 5)
+
+                    VStack {
+                        HStack {
+                            Text("Startgeschwindigkeit")
+                            Spacer()
+                            Text("\(Int(fwStartSpeed)) km/h")
+                        }
+                        Slider(value: $fwStartSpeed, in: 10...35, step: 1)
+                    }
+
+                    VStack {
+                        HStack {
+                            Text("Anfangsstrom")
+                            Spacer()
+                            Text(String(format: "%.1f A", fwInitialCurrent))
+                        }
+                        Slider(value: $fwInitialCurrent, in: 0...15, step: 0.5)
+                    }
+
+                    VStack {
+                        HStack {
+                            Text("Variabler Strom")
+                            Spacer()
+                            Text(String(format: "%.1f A", fwVariableCurrent))
+                        }
+                        Slider(value: $fwVariableCurrent, in: 0...30, step: 1)
+                    }
+
+                    Button("Feldschwächung anwenden") {
+                        ble.setFieldWeakening(startSpeed: Int(fwStartSpeed), initialCurrent: fwInitialCurrent, variableCurrent: fwVariableCurrent)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .buttonStyle(BorderedProminentButtonStyle())
+
+                    Text("HINWEIS: Erfordert SHFW (ScooterHacking Firmware). Höhere Werte können Motor und Controller stärker erhitzen.")
+                        .font(.system(size: 10))
+                        .foregroundColor(.orange)
+                        .padding(.top, 5)
+                }
+            }
+
             Section(header: Text("Software (Firmware Update)")) {
                 Picker("Ziel-Board", selection: $selectedBoard) {
                     Text("Dashboard (DIS)").tag(UInt8(0x01))
@@ -96,7 +153,7 @@ struct TuningView: View {
                     }
 
                     Button("Custom Firmware (SHFW) flashen") {
-                        showingFlashAlert = true
+                        showingSafetyChecklist = true
                     }
                     .disabled(firmwareData == nil)
                     .foregroundColor(firmwareData == nil ? .gray : .red)
@@ -121,6 +178,31 @@ struct TuningView: View {
             }
         } message: {
             Text("Möchten Sie den E-Roller wirklich ausschalten?")
+        }
+        .sheet(isPresented: $showingSafetyChecklist) {
+            NavigationView {
+                List {
+                    Section(header: Text("Sicherheits-Checkliste")) {
+                        Toggle("Akkustand über 50%", isOn: $safetyConfirmed_battery)
+                        Toggle("E-Roller steht stabil (aufgebockt)", isOn: $safetyConfirmed_stability)
+                        Toggle("Bluetooth-Verbindung stabil", isOn: $safetyConfirmed_cable)
+                    }
+
+                    Section {
+                        Button("Flashen starten") {
+                            showingSafetyChecklist = false
+                            showingFlashAlert = true
+                        }
+                        .disabled(!(safetyConfirmed_battery && safetyConfirmed_stability && safetyConfirmed_cable))
+                        .foregroundColor(.red)
+
+                        Button("Abbrechen", role: .cancel) {
+                            showingSafetyChecklist = false
+                        }
+                    }
+                }
+                .navigationTitle("Sicherheit")
+            }
         }
         .alert("Kritischer Vorgang", isPresented: $showingFlashAlert) {
             Button("Abbrechen", role: .cancel) {}
