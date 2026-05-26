@@ -45,6 +45,14 @@ class IAPService {
         return packets
     }
 
+    func createCrcPacket(targetBoard: UInt8, crc: UInt16) -> Data {
+        return Data([0x3E, targetBoard, IAPService.cmdIapCrc, UInt8((crc >> 8) & 0xFF), UInt8(crc & 0xFF)])
+    }
+
+    func createResetPacket(targetBoard: UInt8) -> Data {
+        return Data([0x3E, targetBoard, IAPService.cmdIapReset, 0x00, 0x00])
+    }
+
     func calculateCRC(data: Data) -> UInt16 {
         var crc: UInt16 = 0xFFFF
         for byte in data {
