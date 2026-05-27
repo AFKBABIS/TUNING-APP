@@ -15,6 +15,10 @@ struct TelemetryData {
 
     var ridingMode: Int = 0 // 0: Eco, 1: Drive, 2: Sport
 
+    // BMS Cell Voltages (Register 0x40 - 0x4F on BMS)
+    var cellVoltages: [Double] = []
+
     // Store all polled registers for deep diagnostic
-    var rawRegisters: [UInt8: Data] = [:]
+    // Mapping: BoardID -> [RegisterIndex: Data]
+    var rawRegisters: [UInt8: [UInt8: Data]] = [:]
 }
