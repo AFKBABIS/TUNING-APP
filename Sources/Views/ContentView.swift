@@ -27,7 +27,7 @@ struct ContentView: View {
             }
             .tabItem {
                 Image(systemName: "info.circle")
-                Text("Info")
+                Text("Informationen")
             }
             .tag(2)
         }
