@@ -10,6 +10,16 @@ struct TuningView: View {
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
 
+    // Field Weakening State
+    @State private var fwStartSpeed: Double = 20.0
+    @State private var fwInitialCurrent: Double = 5.0
+    @State private var fwVariableCurrent: Double = 10.0
+
+    // Expert Mode State
+    @State private var expertBoard: UInt8 = 0x01
+    @State private var expertIndex: String = "00"
+    @State private var expertPayload: String = ""
+
     var body: some View {
         Form {
             Section(header: Text("Geschwindigkeit & Leistung")) {
@@ -55,7 +65,7 @@ struct TuningView: View {
             }
 
             Section(header: Text("Sicherheit & Energie")) {
-                VStack {
+                VStack(alignment: .leading) {
                     Text("Energierückgewinnung (KERS)")
                     Picker("KERS", selection: Binding(
                         get: { 1 },
@@ -68,11 +78,34 @@ struct TuningView: View {
                     .pickerStyle(SegmentedPickerStyle())
                 }
 
-                Toggle("Auto-Lock", isOn: Binding(
+                Toggle("Automatische Sperre (Auto-Lock)", isOn: Binding(
                     get: { true },
                     set: { ble.setAutoLock(enabled: $0) }
                 ))
-                Toggle("Akkuschonung (80%)", isOn: .constant(false))
+                Toggle("Akkuschonung (Limit 80%)", isOn: .constant(false))
+            }
+
+            Section(header: Text("Feldschwächung (Field Weakening)")) {
+                VStack(alignment: .leading) {
+                    Text("Startgeschwindigkeit: \(Int(fwStartSpeed)) km/h")
+                    Slider(value: $fwStartSpeed, in: 0...35, step: 1)
+
+                    Text("Anfangsstrom: \(Int(fwInitialCurrent)) A")
+                    Slider(value: $fwInitialCurrent, in: 0...20, step: 1)
+
+                    Text("Variabler Strom: \(Int(fwVariableCurrent)) A")
+                    Slider(value: $fwVariableCurrent, in: 0...30, step: 1)
+                }
+                .font(.caption)
+
+                Button("Feldschwächung anwenden") {
+                    ble.setFieldWeakening(startSpeed: Int(fwStartSpeed), initialCurrent: Int(fwInitialCurrent), variableCurrent: Int(fwVariableCurrent))
+                }
+                .foregroundColor(.orange)
+
+                Text("HINWEIS: Feldschwächung erfordert SHFW (ScooterHacking Firmware).")
+                    .font(.caption2)
+                    .italic()
             }
 
             Section(header: Text("Software (Firmware Update)")) {
@@ -105,6 +138,39 @@ struct TuningView: View {
                 Text("WARNUNG: Das Flashen falscher Firmware kann Ihren E-Roller dauerhaft beschädigen (Brick).")
                     .font(.caption)
                     .foregroundColor(.red)
+            }
+
+            Section(header: Text("Experten-Modus (Raw Write)")) {
+                Picker("Ziel-Board", selection: $expertBoard) {
+                    Text("DIS").tag(UInt8(0x01))
+                    Text("MCU").tag(UInt8(0x02))
+                    Text("BLE").tag(UInt8(0x04))
+                    Text("BMS").tag(UInt8(0x05))
+                }
+                .pickerStyle(SegmentedPickerStyle())
+
+                HStack {
+                    Text("Register (Hex)")
+                    Spacer()
+                    TextField("00", text: $expertIndex)
+                        .multilineTextAlignment(.trailing)
+                        .font(.system(.body, design: .monospaced))
+                }
+
+                HStack {
+                    Text("Payload (Hex)")
+                    Spacer()
+                    TextField("FF AA 01", text: $expertPayload)
+                        .multilineTextAlignment(.trailing)
+                        .font(.system(.body, design: .monospaced))
+                }
+
+                Button("Hex-Daten schreiben") {
+                    if let idx = UInt8(expertIndex, radix: 16) {
+                        ble.writeRaw(board: expertBoard, index: idx, hexString: expertPayload)
+                    }
+                }
+                .foregroundColor(.red)
             }
 
             Section {
