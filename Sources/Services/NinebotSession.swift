@@ -113,4 +113,8 @@ class NinebotSession: ObservableObject {
     func getPassword() -> Data {
         return password
     }
+
+    func getAuthParam() -> Data {
+        return authParam
+    }
 }
