@@ -24,22 +24,38 @@ struct DashboardView: View {
                     }
                 }
 
-                HStack(spacing: 40) {
+                HStack(spacing: 30) {
                     NavigationLink(destination: BatteryDetailView(ble: ble)) {
                         VStack {
                             Image(systemName: "bolt.fill")
                                 .foregroundColor(.yellow)
                             Text("\(ble.telemetry.batteryPercentage)%")
                                 .font(.headline)
+                            Text(String(format: "%.1fV", ble.telemetry.voltage))
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
                         }
                     }
                     .buttonStyle(PlainButtonStyle())
 
                     VStack {
+                        Image(systemName: "thermometer.medium")
+                            .foregroundColor(.orange)
+                        Text(String(format: "%.1f°C", ble.telemetry.controllerTemp))
+                            .font(.headline)
+                        Text("MCU")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                    }
+
+                    VStack {
                         Image(systemName: "map.fill")
                             .foregroundColor(.blue)
-                        Text(String(format: "%.1f km", ble.telemetry.remainingRange))
+                        Text(String(format: "%.1f km", ble.telemetry.totalMileage))
                             .font(.headline)
+                        Text("Gesamt")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
                     }
                 }
 
