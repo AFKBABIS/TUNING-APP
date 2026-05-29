@@ -6,6 +6,16 @@ struct TuningView: View {
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
 
+    // Field Weakening State
+    @State private var fwStartSpeed: Double = 25.0
+    @State private var fwInitialCurrent: Double = 5.0
+    @State private var fwVariableCurrent: Double = 10.0
+
+    // Expert Mode State
+    @State private var expertBoard: UInt8 = 0x01
+    @State private var expertRegister: String = "00"
+    @State private var expertValue: String = ""
+
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
@@ -75,6 +85,74 @@ struct TuningView: View {
                 Toggle("Akkuschonung (80%)", isOn: .constant(false))
             }
 
+            Section(header: Text("Field Weakening (Feldschwächung)")) {
+                VStack(alignment: .leading) {
+                    Text("Ermöglicht höhere Endgeschwindigkeiten durch Reduzierung des Magnetfeldes im Motor.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+
+                    HStack {
+                        Text("Startgeschwindigkeit")
+                        Spacer()
+                        Text("\(Int(fwStartSpeed)) km/h")
+                    }
+                    Slider(value: $fwStartSpeed, in: 10...35, step: 1)
+
+                    HStack {
+                        Text("Initialer Strom")
+                        Spacer()
+                        Text(String(format: "%.1f A", fwInitialCurrent))
+                    }
+                    Slider(value: $fwInitialCurrent, in: 0...15, step: 0.5)
+
+                    HStack {
+                        Text("Variabler Strom")
+                        Spacer()
+                        Text(String(format: "%.1f A", fwVariableCurrent))
+                    }
+                    Slider(value: $fwVariableCurrent, in: 0...25, step: 0.5)
+
+                    Button("Field Weakening anwenden") {
+                        ble.setFieldWeakening(startSpeed: Int(fwStartSpeed), initialCurrent: fwInitialCurrent, variableCurrent: fwVariableCurrent)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .buttonStyle(BorderedProminentButtonStyle())
+                }
+            }
+
+            Section(header: Text("Experten-Modus (Raw Write)")) {
+                Picker("Board", selection: $expertBoard) {
+                    Text("DIS").tag(UInt8(0x01))
+                    Text("MCU").tag(UInt8(0x02))
+                    Text("BLE").tag(UInt8(0x04))
+                    Text("BMS").tag(UInt8(0x05))
+                }
+                .pickerStyle(SegmentedPickerStyle())
+
+                HStack {
+                    Text("Register (Hex)")
+                    Spacer()
+                    TextField("00", text: $expertRegister)
+                        .multilineTextAlignment(.trailing)
+                        .font(.system(.body, design: .monospaced))
+                }
+
+                HStack {
+                    Text("Wert (Hex)")
+                    Spacer()
+                    TextField("z.B. AA BB", text: $expertValue)
+                        .multilineTextAlignment(.trailing)
+                        .font(.system(.body, design: .monospaced))
+                }
+
+                Button("Daten schreiben") {
+                    if let reg = UInt8(expertRegister, radix: 16) {
+                        ble.writeRaw(board: expertBoard, index: reg, hexString: expertValue)
+                    }
+                }
+                .foregroundColor(.orange)
+            }
+
             Section(header: Text("Software (Firmware Update)")) {
                 Picker("Ziel-Board", selection: $selectedBoard) {
                     Text("Dashboard (DIS)").tag(UInt8(0x01))
@@ -102,9 +180,17 @@ struct TuningView: View {
                     .foregroundColor(firmwareData == nil ? .gray : .red)
                 }
 
-                Text("WARNUNG: Das Flashen falscher Firmware kann Ihren E-Roller dauerhaft beschädigen (Brick).")
-                    .font(.caption)
-                    .foregroundColor(.red)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("SICHERHEITSHINWEISE:")
+                        .font(.caption).bold()
+                    Text("1. Akku muss über 50% geladen sein.")
+                    Text("2. Bluetooth-Verbindung darf nicht unterbrechen.")
+                    Text("3. Nur kompatible SHFW-Dateien verwenden.")
+                    Text("WARNUNG: Das Flashen falscher Firmware kann Ihren E-Roller dauerhaft beschädigen (Brick).")
+                        .bold()
+                }
+                .font(.caption)
+                .foregroundColor(.red)
             }
 
             Section {
