@@ -33,6 +33,11 @@ struct CommandRegistry {
     static let regFeatures: UInt8 = 0x7D // Cruise, Auto-Lock, Tail Light, etc.
     static let regTCS: UInt8 = 0x7C
 
+    // Field Weakening
+    static let regFwStartSpeed: UInt8 = 0x94
+    static let regFwInitialCurrent: UInt8 = 0x95
+    static let regFwVariableCurrent: UInt8 = 0x96
+
     // Registers (MCU)
     static let regMcuTemp: UInt8 = 0x25 // Controller Temp
     static let regMcuVoltage: UInt8 = 0x1F // MCU Voltage
