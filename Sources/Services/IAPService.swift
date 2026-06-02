@@ -16,6 +16,7 @@ class IAPService {
     }
 
     func createBeginPacket(targetBoard: UInt8, firmwareSize: UInt32) -> Data {
+        // [3E, target, CMD_BEGIN, 0x00, 0x04, SIZE_BE]
         var data = Data([0x3E, targetBoard, IAPService.cmdIapBegin, 0x00, 0x04])
         data.append(UInt8((firmwareSize >> 24) & 0xFF))
         data.append(UInt8((firmwareSize >> 16) & 0xFF))
@@ -34,7 +35,9 @@ class IAPService {
             let chunk = firmwareData.subdata(in: offset..<end)
 
             var packet = Data([0x3E, targetBoard, IAPService.cmdIapWr])
-            packet.append(UInt8(offset / chunkSize)) // Simple index logic
+            // Index is (offset / chunkSize) & 0xFF to handle more than 255 chunks if necessary,
+            // though standard Ninebot usually expects sequential ACK tracking.
+            packet.append(UInt8((offset / chunkSize) & 0xFF))
             packet.append(UInt8(chunk.count))
             packet.append(chunk)
 
@@ -43,6 +46,17 @@ class IAPService {
         }
 
         return packets
+    }
+
+    func createCrcPacket(targetBoard: UInt8, firmwareData: Data) -> Data {
+        let crc = calculateCRC(data: firmwareData)
+        // [3E, target, CMD_CRC, 0x00, 0x02, CRC_LE]
+        return Data([0x3E, targetBoard, IAPService.cmdIapCrc, 0x00, 0x02, UInt8(crc & 0xFF), UInt8((crc >> 8) & 0xFF)])
+    }
+
+    func createResetPacket(targetBoard: UInt8) -> Data {
+        // [3E, target, CMD_RESET, 0x00, 0x00]
+        return Data([0x3E, targetBoard, IAPService.cmdIapReset, 0x00, 0x00])
     }
 
     func calculateCRC(data: Data) -> UInt16 {
