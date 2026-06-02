@@ -6,6 +6,11 @@ struct TuningView: View {
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
 
+    // Field Weakening (Feldschwächung)
+    @State private var fwStartSpeed: Double = 20.0
+    @State private var fwInitialCurrent: Double = 5.0
+    @State private var fwVariableCurrent: Double = 10.0
+
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
@@ -25,6 +30,31 @@ struct TuningView: View {
                 Button("Tempolimit anwenden") {
                     ble.setSpeedLimit(kmh: Int(speedLimit))
                 }
+            }
+
+            Section(header: Text("Feldschwächung (Field Weakening)")) {
+                VStack(alignment: .leading) {
+                    Text("Startgeschwindigkeit: \(Int(fwStartSpeed)) km/h")
+                    Slider(value: $fwStartSpeed, in: 0...35, step: 1)
+
+                    Text("Anfangsstrom: \(Int(fwInitialCurrent)) A")
+                    Slider(value: $fwInitialCurrent, in: 0...20, step: 1)
+
+                    Text("Variabler Strom: \(Int(fwVariableCurrent)) A")
+                    Slider(value: $fwVariableCurrent, in: 0...30, step: 1)
+                }
+
+                Button("Feldschwächung anwenden") {
+                    ble.setFieldWeakening(
+                        startSpeed: Int(fwStartSpeed),
+                        initialCurrent: Int(fwInitialCurrent),
+                        variableCurrent: Int(fwVariableCurrent)
+                    )
+                }
+
+                Text("Hinweis: SHFW (ScooterHacking Firmware) erforderlich für Feldschwächung.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
             }
 
             Section(header: Text("Region-Einstellungen")) {
@@ -85,13 +115,12 @@ struct TuningView: View {
 
                 if ble.isFlashing {
                     VStack {
-                        ProgressView("Flashing...", value: ble.flashProgress, total: 1.0)
+                        ProgressView("Flashen...", value: ble.flashProgress, total: 1.0)
                         Text("\(Int(ble.flashProgress * 100))%")
                     }
                 } else {
                     Button(firmwareData == nil ? "Firmware-Datei laden" : "Firmware geladen (\(firmwareData!.count) Bytes)") {
                         // In a real app, this would open a UIDocumentPicker.
-                        // Here we simulate loading a 2KB dummy file for demonstration.
                         firmwareData = Data(repeating: 0xAA, count: 2048)
                     }
 
@@ -130,7 +159,7 @@ struct TuningView: View {
                 }
             }
         } message: {
-            Text("Sind Sie absolut sicher? Dieser Vorgang kann nicht rückgängig gemacht werden und führt zum Erlöschen der Betriebserlaubnis.")
+            Text("Sicherheits-Checkliste:\n1. Akku > 50%\n2. Stabiler Bluetooth-Empfang\n3. Scooter nicht ausschalten während des Vorgangs\n\nSind Sie absolut sicher? Dieser Vorgang kann nicht rückgängig gemacht werden.")
         }
     }
 }
