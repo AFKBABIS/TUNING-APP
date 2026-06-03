@@ -19,4 +19,7 @@ class ScooterState: ObservableObject {
     @Published var mcuVersion: String = ""
     @Published var bleVersion: String = ""
     @Published var bmsVersion: String = ""
+
+    // Capabilities
+    @Published var hasFieldWeakening: Bool = true
 }

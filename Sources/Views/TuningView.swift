@@ -6,6 +6,16 @@ struct TuningView: View {
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
 
+    // Field Weakening State
+    @State private var fwStartSpeed: Double = 25.0
+    @State private var fwInitialCurrent: Double = 5.0
+    @State private var fwVariableCurrent: Double = 10.0
+
+    // Expert Mode State
+    @State private var expertBoard: UInt8 = 0x01
+    @State private var expertReg: String = ""
+    @State private var expertData: String = ""
+
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
@@ -75,6 +85,51 @@ struct TuningView: View {
                 Toggle("Akkuschonung (80%)", isOn: .constant(false))
             }
 
+            if ble.scooterState.hasFieldWeakening {
+                Section(header: Text("Feldschwächung (Beta)")) {
+                    VStack(alignment: .leading) {
+                        Text("Start-Geschwindigkeit: \(Int(fwStartSpeed)) km/h")
+                        Slider(value: $fwStartSpeed, in: 20...40, step: 1)
+
+                        Text("Anfangsstrom: \(Int(fwInitialCurrent)) A")
+                        Slider(value: $fwInitialCurrent, in: 0...20, step: 0.5)
+
+                        Text("Variabler Strom: \(Int(fwVariableCurrent)) A")
+                        Slider(value: $fwVariableCurrent, in: 0...30, step: 0.5)
+
+                        Button("FW-Parameter anwenden") {
+                            ble.setFieldWeakening(startSpeed: Int(fwStartSpeed), initialCurrent: Int(fwInitialCurrent), variableCurrent: Int(fwVariableCurrent))
+                        }
+                        .buttonStyle(BorderedButtonStyle())
+                    }
+                    Text("HINWEIS: Erfordert 'ScooterHacking Firmware (SHFW)' oder kompatible Software.")
+                        .font(.caption2)
+                        .foregroundColor(.orange)
+                }
+            }
+
+            Section(header: Text("Experten-Modus (Hacking)")) {
+                Picker("Ziel-Board", selection: $expertBoard) {
+                    Text("DIS").tag(UInt8(0x01))
+                    Text("MCU").tag(UInt8(0x02))
+                    Text("BLE").tag(UInt8(0x04))
+                    Text("BMS").tag(UInt8(0x05))
+                }
+                .pickerStyle(SegmentedPickerStyle())
+
+                TextField("Register (z.B. 7D)", text: $expertReg)
+                    .font(.system(.body, design: .monospaced))
+                TextField("Daten Hex (z.B. 0100)", text: $expertData)
+                    .font(.system(.body, design: .monospaced))
+
+                Button("Roh-Befehl senden") {
+                    if let reg = UInt8(expertReg, radix: 16) {
+                        ble.writeRaw(board: expertBoard, index: reg, hexString: expertData)
+                    }
+                }
+                .foregroundColor(.red)
+            }
+
             Section(header: Text("Software (Firmware Update)")) {
                 Picker("Ziel-Board", selection: $selectedBoard) {
                     Text("Dashboard (DIS)").tag(UInt8(0x01))
@@ -130,7 +185,7 @@ struct TuningView: View {
                 }
             }
         } message: {
-            Text("Sind Sie absolut sicher? Dieser Vorgang kann nicht rückgängig gemacht werden und führt zum Erlöschen der Betriebserlaubnis.")
+            Text("SICHERHEITS-CHECKLISTE:\n1. Akku über 50%\n2. Stabiles Bluetooth\n3. Richtige Hardware-ID\n4. Scooter nicht ausschalten\n\nDieser Vorgang kann nicht rückgängig gemacht werden und führt zum Erlöschen der Betriebserlaubnis.")
         }
     }
 }
