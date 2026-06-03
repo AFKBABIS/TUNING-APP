@@ -23,13 +23,17 @@ struct BatteryDetailView: View {
                 }
             }
 
-            Section(header: Text("Zellspannungen (Geschätzt)")) {
-                ForEach(1...10, id: \.self) { cell in
-                    HStack {
-                        Text("Zelle \(cell)")
-                        Spacer()
-                        Text(String(format: "%.3f V", ble.telemetry.voltage / 10.0))
-                            .foregroundColor(.secondary)
+            Section(header: Text("Zellspannungen (BMS)")) {
+                ForEach(0..<16, id: \.self) { index in
+                    let voltage = ble.telemetry.cellVoltages[index]
+                    if voltage > 0 {
+                        HStack {
+                            Text("Zelle \(index + 1)")
+                            Spacer()
+                            Text(String(format: "%.3f V", voltage))
+                                .font(.system(.body, design: .monospaced))
+                                .foregroundColor(voltage < 3.0 ? .red : .primary)
+                        }
                     }
                 }
             }
