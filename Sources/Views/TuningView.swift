@@ -6,6 +6,17 @@ struct TuningView: View {
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
 
+    // Field Weakening State
+    @State private var fwStartSpeed: Double = 25.0
+    @State private var fwInitialCurrent: Double = 5.0
+    @State private var fwVariableCurrent: Double = 10.0
+
+    // Expert Mode
+    @State private var expertMode = false
+    @State private var rawHex = ""
+    @State private var rawBoard: UInt8 = 0x01
+    @State private var rawReg: String = "00"
+
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
@@ -54,6 +65,31 @@ struct TuningView: View {
                 ))
             }
 
+            Section(header: Text("Feldschwächung (Field Weakening)")) {
+                Text("Ermöglicht höhere Endgeschwindigkeiten durch Reduzierung des Magnetfelds im Motor bei hohen Drehzahlen. Benötigt SHFW.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+
+                VStack(alignment: .leading) {
+                    Text("Startgeschwindigkeit: \(Int(fwStartSpeed)) km/h")
+                    Slider(value: $fwStartSpeed, in: 10...35, step: 1)
+                }
+
+                VStack(alignment: .leading) {
+                    Text("Anfangsstrom: \(Int(fwInitialCurrent)) A")
+                    Slider(value: $fwInitialCurrent, in: 0...20, step: 1)
+                }
+
+                VStack(alignment: .leading) {
+                    Text("Variabler Strom: \(Int(fwVariableCurrent)) A")
+                    Slider(value: $fwVariableCurrent, in: 0...30, step: 1)
+                }
+
+                Button("Feldschwächung anwenden") {
+                    ble.setFieldWeakening(startSpeed: Int(fwStartSpeed), initialCurrent: Int(fwInitialCurrent), variableCurrent: Int(fwVariableCurrent))
+                }
+            }
+
             Section(header: Text("Sicherheit & Energie")) {
                 VStack {
                     Text("Energierückgewinnung (KERS)")
@@ -75,6 +111,38 @@ struct TuningView: View {
                 Toggle("Akkuschonung (80%)", isOn: .constant(false))
             }
 
+            Section(header: Text("Experten-Modus")) {
+                Toggle("Aktivieren", isOn: $expertMode)
+
+                if expertMode {
+                    Picker("Board", selection: $rawBoard) {
+                        Text("DIS").tag(UInt8(0x01))
+                        Text("MCU").tag(UInt8(0x02))
+                        Text("BLE").tag(UInt8(0x04))
+                        Text("BMS").tag(UInt8(0x05))
+                    }
+
+                    HStack {
+                        Text("Reg (Hex):")
+                        TextField("00", text: $rawReg)
+                            .textFieldStyle(RoundedBorderTextFieldStyle())
+                            .frame(width: 50)
+
+                        Text("Daten (Hex):")
+                        TextField("AABBCC", text: $rawHex)
+                            .textFieldStyle(RoundedBorderTextFieldStyle())
+                    }
+
+                    Button("Rohdaten senden") {
+                        if let reg = UInt8(rawReg, radix: 16),
+                           let data = Data(hexString: rawHex) {
+                            ble.sendCommand(data: CommandRegistry.writeRequest(board: rawBoard, index: reg, payload: data))
+                        }
+                    }
+                    .foregroundColor(.orange)
+                }
+            }
+
             Section(header: Text("Software (Firmware Update)")) {
                 Picker("Ziel-Board", selection: $selectedBoard) {
                     Text("Dashboard (DIS)").tag(UInt8(0x01))
@@ -85,13 +153,12 @@ struct TuningView: View {
 
                 if ble.isFlashing {
                     VStack {
-                        ProgressView("Flashing...", value: ble.flashProgress, total: 1.0)
+                        ProgressView("Flashen läuft...", value: ble.flashProgress, total: 1.0)
                         Text("\(Int(ble.flashProgress * 100))%")
                     }
                 } else {
                     Button(firmwareData == nil ? "Firmware-Datei laden" : "Firmware geladen (\(firmwareData!.count) Bytes)") {
                         // In a real app, this would open a UIDocumentPicker.
-                        // Here we simulate loading a 2KB dummy file for demonstration.
                         firmwareData = Data(repeating: 0xAA, count: 2048)
                     }
 
@@ -101,6 +168,16 @@ struct TuningView: View {
                     .disabled(firmwareData == nil)
                     .foregroundColor(firmwareData == nil ? .gray : .red)
                 }
+
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Checkliste vor dem Flashen:")
+                        .font(.caption).bold()
+                    Text("• Akku über 50%")
+                    Text("• Stabile Bluetooth-Verbindung")
+                    Text("• App nicht schließen")
+                }
+                .font(.caption)
+                .foregroundColor(.secondary)
 
                 Text("WARNUNG: Das Flashen falscher Firmware kann Ihren E-Roller dauerhaft beschädigen (Brick).")
                     .font(.caption)
