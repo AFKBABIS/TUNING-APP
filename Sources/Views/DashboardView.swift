@@ -38,7 +38,7 @@ struct DashboardView: View {
                     VStack {
                         Image(systemName: "map.fill")
                             .foregroundColor(.blue)
-                        Text(String(format: "%.1f km", ble.telemetry.remainingRange))
+                        Text(String(format: "%.1f km", ble.telemetry.totalMileage))
                             .font(.headline)
                     }
                 }
@@ -48,8 +48,13 @@ struct DashboardView: View {
                         .font(.caption)
                     ProgressView(value: abs(ble.telemetry.current), total: 30)
                         .accentColor(ble.telemetry.current >= 0 ? .orange : .green)
-                    Text(String(format: "%.0f W", ble.telemetry.current * ble.telemetry.voltage))
-                        .font(.caption)
+                    HStack {
+                        Text(String(format: "%.0f W", ble.telemetry.current * ble.telemetry.voltage))
+                        Spacer()
+                        Text(String(format: "Phase: %.1f A", ble.telemetry.phaseCurrent))
+                            .foregroundColor(.secondary)
+                    }
+                    .font(.system(.caption, design: .monospaced))
                 }
                 .padding(.horizontal)
 
