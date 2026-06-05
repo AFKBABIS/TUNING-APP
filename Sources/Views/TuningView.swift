@@ -6,6 +6,16 @@ struct TuningView: View {
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
 
+    // Field Weakening State
+    @State private var fwStartSpeed: Double = 20.0
+    @State private var fwInitialCurrent: Double = 10.0
+    @State private var fwVariableCurrent: Double = 25.0
+
+    // Expert Mode State
+    @State private var expertBoard: UInt8 = 0x01
+    @State private var expertReg: String = ""
+    @State private var expertHex: String = ""
+
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
@@ -54,6 +64,42 @@ struct TuningView: View {
                 ))
             }
 
+            Section(header: Text("Feldschwächung (Field Weakening)")) {
+                VStack(alignment: .leading) {
+                    HStack {
+                        Text("Startgeschwindigkeit")
+                        Spacer()
+                        Text("\(Int(fwStartSpeed)) km/h")
+                    }
+                    Slider(value: $fwStartSpeed, in: 0...35, step: 1)
+
+                    HStack {
+                        Text("Anfangsstrom")
+                        Spacer()
+                        Text(String(format: "%.1f A", fwInitialCurrent))
+                    }
+                    Slider(value: $fwInitialCurrent, in: 0...30, step: 0.5)
+
+                    HStack {
+                        Text("Variabler Strom")
+                        Spacer()
+                        Text(String(format: "%.1f A", fwVariableCurrent))
+                    }
+                    Slider(value: $fwVariableCurrent, in: 0...50, step: 0.5)
+
+                    Button("Feldschwächung anwenden") {
+                        ble.setFieldWeakening(startSpeed: Int(fwStartSpeed), initialCurrent: fwInitialCurrent, variableCurrent: fwVariableCurrent)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .buttonStyle(.borderedProminent)
+                }
+                .padding(.vertical, 5)
+
+                Text("Hinweis: Erfordert SHFW oder kompatible Custom Firmware.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+
             Section(header: Text("Sicherheit & Energie")) {
                 VStack {
                     Text("Energierückgewinnung (KERS)")
@@ -73,6 +119,28 @@ struct TuningView: View {
                     set: { ble.setAutoLock(enabled: $0) }
                 ))
                 Toggle("Akkuschonung (80%)", isOn: .constant(false))
+            }
+
+            Section(header: Text("Experten-Modus")) {
+                Picker("Board", selection: $expertBoard) {
+                    Text("DIS").tag(UInt8(0x01))
+                    Text("MCU").tag(UInt8(0x02))
+                    Text("BLE").tag(UInt8(0x04))
+                    Text("BMS").tag(UInt8(0x05))
+                }
+
+                TextField("Register (z.B. 7D)", text: $expertReg)
+                    .font(.system(.body, design: .monospaced))
+
+                TextField("Hex-Daten (z.B. 01 00)", text: $expertHex)
+                    .font(.system(.body, design: .monospaced))
+
+                Button("Roh-Daten schreiben") {
+                    if let reg = UInt8(expertReg, radix: 16) {
+                        ble.writeRaw(board: expertBoard, index: reg, hexString: expertHex)
+                    }
+                }
+                .foregroundColor(.orange)
             }
 
             Section(header: Text("Software (Firmware Update)")) {
