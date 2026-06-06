@@ -2,17 +2,28 @@ import SwiftUI
 
 struct DiagnosticDataView: View {
     @ObservedObject var ble: BLEService
+    @State private var selectedBoard: UInt8 = CommandRegistry.boardDIS
 
     var body: some View {
         List {
+            Section(header: Text("Board auswählen")) {
+                Picker("Board", selection: $selectedBoard) {
+                    Text("Dashboard (DIS)").tag(CommandRegistry.boardDIS)
+                    Text("Controller (MCU)").tag(CommandRegistry.boardMCU)
+                    Text("Bluetooth (BLE)").tag(CommandRegistry.boardBLE)
+                    Text("Batterie (BMS)").tag(CommandRegistry.boardBMS)
+                }
+                .pickerStyle(SegmentedPickerStyle())
+            }
+
             Section(header: Text("Echtzeit-Register (Live)")) {
-                ForEach(0..<100, id: \.self) { index in
+                ForEach(0..<160, id: \.self) { index in
                     let regIdx = UInt8(index)
                     HStack {
                         Text(String(format: "Register 0x%02X", regIdx))
                             .font(.system(.body, design: .monospaced))
                         Spacer()
-                        Text(formatValue(ble.telemetry.rawRegisters[regIdx]))
+                        Text(formatValue(ble.telemetry.rawRegisters[selectedBoard]?[regIdx]))
                             .foregroundColor(.secondary)
                     }
                 }
