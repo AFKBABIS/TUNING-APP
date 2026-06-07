@@ -4,92 +4,102 @@ struct DashboardView: View {
     @ObservedObject var ble: BLEService
 
     var body: some View {
-        NavigationView {
-            VStack(spacing: 20) {
-                Text("Segway F2 Pro")
-                    .font(.largeTitle)
-                    .bold()
-
-                ZStack {
-                    Circle()
-                        .stroke(Color.gray.opacity(0.2), lineWidth: 20)
-                        .frame(width: 250, height: 250)
-
-                    VStack {
-                        Text("\(Int(ble.telemetry.speed))")
-                            .font(.system(size: 80, weight: .bold))
-                        Text("km/h")
-                            .font(.title2)
-                            .foregroundColor(.secondary)
-                    }
-                }
-
-                HStack(spacing: 40) {
-                    NavigationLink(destination: BatteryDetailView(ble: ble)) {
-                        VStack {
-                            Image(systemName: "bolt.fill")
-                                .foregroundColor(.yellow)
-                            Text("\(ble.telemetry.batteryPercentage)%")
-                                .font(.headline)
-                        }
-                    }
-                    .buttonStyle(PlainButtonStyle())
-
-                    VStack {
-                        Image(systemName: "map.fill")
-                            .foregroundColor(.blue)
-                        Text(String(format: "%.1f km", ble.telemetry.remainingRange))
-                            .font(.headline)
-                    }
-                }
+        VStack(spacing: 20) {
+            // Speedometer
+            ZStack {
+                Circle()
+                    .stroke(lineWidth: 10)
+                    .opacity(0.3)
+                    .foregroundColor(.blue)
 
                 VStack {
-                    Text("Leistungsabgabe")
-                        .font(.caption)
-                    ProgressView(value: abs(ble.telemetry.current), total: 30)
-                        .accentColor(ble.telemetry.current >= 0 ? .orange : .green)
-                    Text(String(format: "%.0f W", ble.telemetry.current * ble.telemetry.voltage))
-                        .font(.caption)
+                    Text("\(Int(ble.telemetry.speed))")
+                        .font(.system(size: 80, weight: .bold, design: .rounded))
+                    Text("km/h")
+                        .font(.title2)
+                        .foregroundColor(.secondary)
                 }
-                .padding(.horizontal)
+            }
+            .frame(width: 250, height: 250)
+            .padding()
 
-                HStack(spacing: 20) {
-                    Button(action: { ble.lock() }) {
-                        VStack {
-                            Image(systemName: "lock.fill")
-                            Text("Sperren")
-                        }
-                    }
-                    .buttonStyle(BorderedButtonStyle())
+            // Main Stats
+            HStack(spacing: 30) {
+                StatView(title: "Akku", value: "\(ble.telemetry.batteryPercentage)%", icon: "battery.100")
+                StatView(title: "Reichweite", value: String(format: "%.1f km", ble.telemetry.remainingRange), icon: "map")
+                StatView(title: "Gesamt", value: String(format: "%.1f km", ble.telemetry.totalMileage), icon: "road.lanes")
+            }
 
-                    Button(action: { ble.unlock() }) {
-                        VStack {
-                            Image(systemName: "lock.open.fill")
-                            Text("Entsperren")
-                        }
-                    }
-                    .buttonStyle(BorderedButtonStyle())
+            // Power Stats
+            Grid {
+                GridRow {
+                    StatBox(title: "Strom", value: String(format: "%.1f A", ble.telemetry.current))
+                    StatBox(title: "Spannung", value: String(format: "%.1f V", ble.telemetry.voltage))
                 }
-                .padding(.horizontal)
-
-                Spacer()
-
-                Button(action: {
-                    if ble.scooterState.connectionState == .disconnected {
-                        ble.startScanning()
-                    }
-                }) {
-                    Text(ble.scooterState.connectionState == .disconnected ? "Verbinden" : "Verbunden")
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(ble.scooterState.connectionState == .connected ? Color.green : Color.blue)
-                        .foregroundColor(.white)
-                        .cornerRadius(10)
+                GridRow {
+                    StatBox(title: "Leistung", value: "\(Int(ble.telemetry.voltage * ble.telemetry.current)) W")
+                    StatBox(title: "Temp (ESC)", value: String(format: "%.1f °C", ble.telemetry.controllerTemp))
                 }
-                .padding()
             }
             .padding()
-            .navigationBarHidden(true)
+
+            Spacer()
+
+            // Lock Button
+            Button(action: {
+                // Toggle lock logic
+            }) {
+                HStack {
+                    Image(systemName: "lock.fill")
+                    Text("Roller sperren")
+                }
+                .frame(maxWidth: .infinity)
+                .padding()
+                .background(Color.blue)
+                .foregroundColor(.white)
+                .cornerRadius(10)
+            }
+            .padding()
         }
+        .navigationTitle("Tacho")
+    }
+}
+
+struct StatView: View {
+    let title: String
+    let value: String
+    let icon: String
+
+    var body: some View {
+        VStack {
+            Image(systemName: icon)
+                .font(.title)
+                .foregroundColor(.blue)
+            Text(value)
+                .font(.headline)
+            Text(title)
+                .font(.caption)
+                .foregroundColor(.secondary)
+        }
+    }
+}
+
+struct StatBox: View {
+    let title: String
+    let value: String
+
+    var body: some View {
+        VStack {
+            Text(title)
+                .font(.caption)
+                .foregroundColor(.secondary)
+            Text(value)
+                .font(.system(.body, design: .monospaced))
+                .bold()
+        }
+        .frame(maxWidth: .infinity)
+        .padding()
+        .background(Color.secondary.opacity(0.1))
+        .cornerRadius(8)
     }
 }

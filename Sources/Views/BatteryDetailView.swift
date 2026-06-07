@@ -7,9 +7,10 @@ struct BatteryDetailView: View {
         List {
             Section(header: Text("Allgemeiner Status")) {
                 HStack {
-                    Text("Prozent")
+                    Text("Ladestand")
                     Spacer()
                     Text("\(ble.telemetry.batteryPercentage)%")
+                        .bold()
                 }
                 HStack {
                     Text("Gesamtspannung")
@@ -23,13 +24,21 @@ struct BatteryDetailView: View {
                 }
             }
 
-            Section(header: Text("Zellspannungen (Geschätzt)")) {
-                ForEach(1...10, id: \.self) { cell in
+            Section(header: Text("Zellspannungen (BMS)")) {
+                // BMS Board ID is 0x05, Cell Voltages start at Register 0x40
+                ForEach(0..<15, id: \.self) { i in
+                    let regIdx = UInt8(0x40 + i)
                     HStack {
-                        Text("Zelle \(cell)")
+                        Text("Zelle \(i + 1)")
                         Spacer()
-                        Text(String(format: "%.3f V", ble.telemetry.voltage / 10.0))
-                            .foregroundColor(.secondary)
+                        if let data = ble.telemetry.rawRegisters[0x05]?[regIdx], data.count >= 2 {
+                            let voltage = Double(UInt16(data[0]) | UInt16(data[1]) << 8) / 1000.0
+                            Text(String(format: "%.3f V", voltage))
+                                .font(.system(.body, design: .monospaced))
+                        } else {
+                            Text("--")
+                                .foregroundColor(.secondary)
+                        }
                     }
                 }
             }

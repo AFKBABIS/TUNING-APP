@@ -1,35 +1,44 @@
 import SwiftUI
 
 struct ContentView: View {
-    @StateObject private var ble = BLEService()
-    @State private var selection = 0
+    @StateObject var ble = BLEService()
 
     var body: some View {
-        TabView(selection: $selection) {
-            DashboardView(ble: ble)
-                .tabItem {
-                    Image(systemName: "speedometer")
-                    Text("Dashboard")
-                }
-                .tag(0)
+        TabView {
+            NavigationView {
+                DashboardView(ble: ble)
+            }
+            .tabItem {
+                Label("Tacho", systemImage: "speedometer")
+            }
 
             NavigationView {
                 TuningView(ble: ble)
             }
             .tabItem {
-                Image(systemName: "hammer.fill")
-                Text("Tuning")
+                Label("Tuning", systemImage: "slider.horizontal.3")
             }
-            .tag(1)
 
             NavigationView {
-                InfoView(ble: ble)
+                BatteryDetailView(ble: ble)
             }
             .tabItem {
-                Image(systemName: "info.circle")
-                Text("Info")
+                Label("Akku", systemImage: "battery.100")
             }
-            .tag(2)
+
+            NavigationView {
+                DiagnosticDataView(ble: ble)
+            }
+            .tabItem {
+                Label("Diagnose", systemImage: "ant")
+            }
+
+            NavigationView {
+                InfoView()
+            }
+            .tabItem {
+                Label("Info", systemImage: "info.circle")
+            }
         }
     }
 }

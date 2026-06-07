@@ -3,6 +3,12 @@ import SwiftUI
 struct TuningView: View {
     @ObservedObject var ble: BLEService
     @State private var speedLimit: Double = 25.0
+
+    // Field Weakening (Feldabschwächung)
+    @State private var fwStartSpeed: Double = 20.0
+    @State private var fwInitialCurrent: Double = 5.0
+    @State private var fwVariableCurrent: Double = 0.5
+
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
 
@@ -52,6 +58,41 @@ struct TuningView: View {
                     get: { false },
                     set: { ble.setTailLight(enabled: $0) }
                 ))
+            }
+
+            Section(header: Text("Feldabschwächung (Advanced Hacking)")) {
+                VStack(alignment: .leading) {
+                    HStack {
+                        Text("Startgeschwindigkeit")
+                        Spacer()
+                        Text("\(Int(fwStartSpeed)) km/h")
+                    }
+                    Slider(value: $fwStartSpeed, in: 0...35, step: 1)
+
+                    HStack {
+                        Text("Anfangsstrom")
+                        Spacer()
+                        Text(String(format: "%.1f A", fwInitialCurrent))
+                    }
+                    Slider(value: $fwInitialCurrent, in: 0...20, step: 0.5)
+
+                    HStack {
+                        Text("Variabler Strom")
+                        Spacer()
+                        Text(String(format: "%.2f A/kmh", fwVariableCurrent))
+                    }
+                    Slider(value: $fwVariableCurrent, in: 0...2, step: 0.05)
+
+                    Button("Werte anwenden") {
+                        ble.setFieldWeakening(startSpeed: Int(fwStartSpeed), initialCurrent: fwInitialCurrent, variableCurrent: fwVariableCurrent)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 5)
+                }
+
+                Text("Information: Feldabschwächung (Field Weakening) ermöglicht höhere Endgeschwindigkeiten, indem das Magnetfeld des Motors bei hohen Drehzahlen geschwächt wird. Erfordert SHFW.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
             }
 
             Section(header: Text("Sicherheit & Energie")) {
