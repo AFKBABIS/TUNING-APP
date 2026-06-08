@@ -34,7 +34,7 @@ class IAPService {
             let chunk = firmwareData.subdata(in: offset..<end)
 
             var packet = Data([0x3E, targetBoard, IAPService.cmdIapWr])
-            packet.append(UInt8(offset / chunkSize)) // Simple index logic
+            packet.append(UInt8((offset / chunkSize) & 0xFF)) // Modular arithmetic for >255 blocks
             packet.append(UInt8(chunk.count))
             packet.append(chunk)
 

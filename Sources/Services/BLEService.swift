@@ -19,6 +19,9 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     @Published var isFlashing: Bool = false
     private let iapService = IAPService()
     private var pendingPackets: [Data] = []
+    private var initialPacketCount: Int = 0
+    private var flashTarget: UInt8 = 0
+    private var flashData: Data = Data()
 
     // Diagnostic state
     private var diagnosticBlock: UInt8 = 0
@@ -119,7 +122,8 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
                 startPolling()
             }
         case 0x04: // READ response
-            handleReadResponse(index: index, payload: payload)
+            let board = data[1]
+            handleReadResponse(board: board, index: index, payload: payload)
         case IAPService.cmdIapAck:
             handleIapAck(index: index)
         default:
@@ -127,8 +131,11 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         }
     }
 
-    private func handleReadResponse(index: UInt8, payload: Data) {
-        telemetry.rawRegisters[index] = payload
+    private func handleReadResponse(board: UInt8, index: UInt8, payload: Data) {
+        if telemetry.rawRegisters[board] == nil {
+            telemetry.rawRegisters[board] = [:]
+        }
+        telemetry.rawRegisters[board]?[index] = payload
 
         switch index {
         case CommandRegistry.regSpeed:
@@ -197,25 +204,42 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     }
 
     private func pollDiagnosticData() {
-        let blockSize: UInt8 = 0x10
-        let start = diagnosticBlock * blockSize
+        let boards: [UInt8] = [
+            CommandRegistry.boardDIS,
+            CommandRegistry.boardMCU,
+            CommandRegistry.boardBLE,
+            CommandRegistry.boardBMS
+        ]
 
-        for i in 0..<blockSize {
-            let reg = start + i
-            if reg > 0xA0 { break }
-            sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: reg, length: 2))
+        let blockSize: UInt8 = 0x10
+        let totalBlocksPerBoard: UInt8 = 10
+
+        let boardIdx = Int(diagnosticBlock / totalBlocksPerBoard)
+        let blockInBoard = diagnosticBlock % totalBlocksPerBoard
+
+        if boardIdx < boards.count {
+            let targetBoard = boards[boardIdx]
+            let start = blockInBoard * blockSize
+
+            for i in 0..<blockSize {
+                let reg = start + i
+                sendCommand(data: CommandRegistry.readRequest(board: targetBoard, index: reg, length: 2))
+            }
         }
 
-        diagnosticBlock = (diagnosticBlock + 1) % 10
+        diagnosticBlock = (diagnosticBlock + 1) % (UInt8(boards.count) * totalBlocksPerBoard)
     }
 
     func flashFirmware(data: Data, targetBoard: UInt8) {
         guard !isFlashing else { return }
         isFlashing = true
         flashProgress = 0.0
+        flashTarget = targetBoard
+        flashData = data
 
         let beginPacket = iapService.createBeginPacket(targetBoard: targetBoard, firmwareSize: UInt32(data.count))
         pendingPackets = iapService.createDataPackets(targetBoard: targetBoard, firmwareData: data)
+        initialPacketCount = pendingPackets.count
 
         sendCommand(data: beginPacket)
     }
@@ -224,14 +248,25 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         guard isFlashing else { return }
 
         if pendingPackets.isEmpty {
-            isFlashing = false
-            flashProgress = 1.0
+            // CRC Step
+            let crc = iapService.calculateCRC(data: flashData)
+            var crcPacket = Data([0x3E, flashTarget, IAPService.cmdIapCrc, 0x00, 0x02])
+            crcPacket.append(UInt8((crc >> 8) & 0xFF))
+            crcPacket.append(UInt8(crc & 0xFF))
+            sendCommand(data: crcPacket)
+
+            // Reset Step after CRC
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                let resetPacket = Data([0x3E, self.flashTarget, IAPService.cmdIapReset, 0x00, 0x00])
+                self.sendCommand(data: resetPacket)
+                self.isFlashing = false
+                self.flashProgress = 1.0
+            }
             return
         }
 
         let nextPacket = pendingPackets.removeFirst()
-        let total = Float(pendingPackets.count + 1)
-        flashProgress = 1.0 - (Float(pendingPackets.count) / total)
+        flashProgress = 1.0 - (Float(pendingPackets.count) / Float(initialPacketCount))
 
         sendCommand(data: nextPacket)
     }
@@ -275,6 +310,36 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     func unlock() {
         sendCommand(data: CommandRegistry.writeBitRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regFeatures, bit: 4, value: false))
+    }
+
+    func setFieldWeakening(startSpeed: Int, initialCurrent: Int, variableCurrent: Int) {
+        // Start Speed (8-bit)
+        sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regFieldWeakeningStartSpeed, payload: Data([UInt8(startSpeed)])))
+
+        // Initial Current (16-bit LE, scaled by 100)
+        let initCurr = UInt16(initialCurrent * 100)
+        sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regFieldWeakeningInitialCurrent, payload: Data([UInt8(initCurr & 0xFF), UInt8((initCurr >> 8) & 0xFF)])))
+
+        // Variable Current (16-bit LE, scaled by 100)
+        let varCurr = UInt16(variableCurrent * 100)
+        sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regFieldWeakeningVariableCurrent, payload: Data([UInt8(varCurr & 0xFF), UInt8((varCurr >> 8) & 0xFF)])))
+    }
+
+    func writeRaw(board: UInt8, index: UInt8, hexString: String) {
+        let cleanHex = hexString.replacingOccurrences(of: " ", with: "")
+        guard cleanHex.count % 2 == 0 else { return }
+
+        var data = Data()
+        var idx = cleanHex.startIndex
+        while idx < cleanHex.endIndex {
+            let nextIdx = cleanHex.index(idx, offsetBy: 2)
+            if let byte = UInt8(cleanHex[idx..<nextIdx], radix: 16) {
+                data.append(byte)
+            }
+            idx = nextIdx
+        }
+
+        sendCommand(data: CommandRegistry.writeRequest(board: board, index: index, payload: data))
     }
 
     func powerOff() {

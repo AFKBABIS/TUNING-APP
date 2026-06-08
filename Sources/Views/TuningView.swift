@@ -6,6 +6,16 @@ struct TuningView: View {
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
 
+    // Field Weakening
+    @State private var fwStartSpeed: Double = 20.0
+    @State private var fwInitialCurrent: Double = 2.0
+    @State private var fwVariableCurrent: Double = 0.5
+
+    // Expert Mode
+    @State private var expertBoard: UInt8 = 0x01
+    @State private var expertIndex: String = "00"
+    @State private var expertPayload: String = ""
+
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
@@ -52,6 +62,62 @@ struct TuningView: View {
                     get: { false },
                     set: { ble.setTailLight(enabled: $0) }
                 ))
+            }
+
+            Section(header: Text("Feldschwächung (Field Weakening)")) {
+                Text("Ermöglicht höhere Geschwindigkeiten durch Reduzierung des Magnetfelds bei hohen Drehzahlen. Benötigt ScooterHacking Firmware (SHFW).")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+
+                VStack(alignment: .leading) {
+                    Text("Startgeschwindigkeit: \(Int(fwStartSpeed)) km/h")
+                    Slider(value: $fwStartSpeed, in: 0...40, step: 1)
+                }
+                VStack(alignment: .leading) {
+                    Text("Anfangsstrom: \(String(format: "%.1f", fwInitialCurrent)) A")
+                    Slider(value: $fwInitialCurrent, in: 0...10, step: 0.1)
+                }
+                VStack(alignment: .leading) {
+                    Text("Variabler Strom: \(String(format: "%.1f", fwVariableCurrent)) A")
+                    Slider(value: $fwVariableCurrent, in: 0...10, step: 0.1)
+                }
+
+                Button("Parameter anwenden") {
+                    ble.setFieldWeakening(startSpeed: Int(fwStartSpeed),
+                                         initialCurrent: Int(fwInitialCurrent),
+                                         variableCurrent: Int(fwVariableCurrent))
+                }
+            }
+
+            Section(header: Text("Experten-Modus (Rohdaten schreiben)")) {
+                Picker("Board", selection: $expertBoard) {
+                    Text("DIS").tag(UInt8(0x01))
+                    Text("MCU").tag(UInt8(0x02))
+                    Text("BLE").tag(UInt8(0x04))
+                    Text("BMS").tag(UInt8(0x05))
+                }
+                .pickerStyle(SegmentedPickerStyle())
+
+                HStack {
+                    Text("Register Index (Hex):")
+                    TextField("00", text: $expertIndex)
+                        .textFieldStyle(RoundedBorderTextFieldStyle())
+                        .multilineTextAlignment(.trailing)
+                }
+
+                HStack {
+                    Text("Payload (Hex):")
+                    TextField("FF00...", text: $expertPayload)
+                        .textFieldStyle(RoundedBorderTextFieldStyle())
+                        .multilineTextAlignment(.trailing)
+                }
+
+                Button("Rohdaten senden") {
+                    if let idx = UInt8(expertIndex.replacingOccurrences(of: "0x", with: ""), radix: 16) {
+                        ble.writeRaw(board: expertBoard, index: idx, hexString: expertPayload)
+                    }
+                }
+                .foregroundColor(.orange)
             }
 
             Section(header: Text("Sicherheit & Energie")) {
