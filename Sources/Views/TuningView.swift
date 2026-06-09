@@ -6,6 +6,11 @@ struct TuningView: View {
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
 
+    // Field Weakening State
+    @State private var fwStartSpeed: Double = 20.0
+    @State private var fwInitialCurrent: Double = 5.0
+    @State private var fwVariableCurrent: Double = 10.0
+
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
@@ -24,6 +29,35 @@ struct TuningView: View {
 
                 Button("Tempolimit anwenden") {
                     ble.setSpeedLimit(kmh: Int(speedLimit))
+                }
+            }
+
+            Section(header: Text("Field Weakening (Feldschwächung)")) {
+                Text("Erhöht die Höchstgeschwindigkeit durch Reduzierung des Magnetfeldes im Motor bei hohen Drehzahlen.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+
+                VStack(alignment: .leading) {
+                    Text("Startgeschwindigkeit: \(Int(fwStartSpeed)) km/h")
+                    Slider(value: $fwStartSpeed, in: 10...30, step: 1)
+                }
+
+                VStack(alignment: .leading) {
+                    Text("Anfangsstrom: \(Int(fwInitialCurrent)) A")
+                    Slider(value: $fwInitialCurrent, in: 0...15, step: 1)
+                }
+
+                VStack(alignment: .leading) {
+                    Text("Variabler Strom: \(Int(fwVariableCurrent)) A")
+                    Slider(value: $fwVariableCurrent, in: 0...30, step: 1)
+                }
+
+                Button("Parameter anwenden") {
+                    ble.setFieldWeakening(
+                        startSpeed: Int(fwStartSpeed),
+                        initialCurrent: Int(fwInitialCurrent),
+                        variableCurrent: Int(fwVariableCurrent)
+                    )
                 }
             }
 
@@ -72,10 +106,13 @@ struct TuningView: View {
                     get: { true },
                     set: { ble.setAutoLock(enabled: $0) }
                 ))
-                Toggle("Akkuschonung (80%)", isOn: .constant(false))
             }
 
             Section(header: Text("Software (Firmware Update)")) {
+                Text("ScooterHacking Firmware (SHFW) ermöglicht die volle Kontrolle über alle Motorparameter.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+
                 Picker("Ziel-Board", selection: $selectedBoard) {
                     Text("Dashboard (DIS)").tag(UInt8(0x01))
                     Text("Controller (MCU)").tag(UInt8(0x02))
@@ -90,12 +127,11 @@ struct TuningView: View {
                     }
                 } else {
                     Button(firmwareData == nil ? "Firmware-Datei laden" : "Firmware geladen (\(firmwareData!.count) Bytes)") {
-                        // In a real app, this would open a UIDocumentPicker.
-                        // Here we simulate loading a 2KB dummy file for demonstration.
+                        // Simulation
                         firmwareData = Data(repeating: 0xAA, count: 2048)
                     }
 
-                    Button("Custom Firmware (SHFW) flashen") {
+                    Button("Benutzerdefinierte Firmware flashen") {
                         showingFlashAlert = true
                     }
                     .disabled(firmwareData == nil)

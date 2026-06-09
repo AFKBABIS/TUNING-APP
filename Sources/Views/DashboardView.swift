@@ -4,92 +4,86 @@ struct DashboardView: View {
     @ObservedObject var ble: BLEService
 
     var body: some View {
-        NavigationView {
+        ScrollView {
             VStack(spacing: 20) {
-                Text("Segway F2 Pro")
-                    .font(.largeTitle)
-                    .bold()
-
+                // Speedometer
                 ZStack {
                     Circle()
-                        .stroke(Color.gray.opacity(0.2), lineWidth: 20)
-                        .frame(width: 250, height: 250)
+                        .stroke(lineWidth: 10)
+                        .opacity(0.3)
+                        .foregroundColor(.blue)
 
                     VStack {
                         Text("\(Int(ble.telemetry.speed))")
-                            .font(.system(size: 80, weight: .bold))
+                            .font(.system(size: 80, weight: .bold, design: .rounded))
                         Text("km/h")
                             .font(.title2)
                             .foregroundColor(.secondary)
                     }
                 }
+                .frame(width: 200, height: 200)
+                .padding(.top)
 
+                // Main Stats
                 HStack(spacing: 40) {
-                    NavigationLink(destination: BatteryDetailView(ble: ble)) {
-                        VStack {
-                            Image(systemName: "bolt.fill")
-                                .foregroundColor(.yellow)
-                            Text("\(ble.telemetry.batteryPercentage)%")
-                                .font(.headline)
-                        }
+                    VStack {
+                        Image(systemName: "bolt.fill")
+                            .font(.title)
+                        Text("\(ble.telemetry.batteryPercentage)%")
+                            .font(.headline)
+                        Text("Batterie")
+                            .font(.caption)
                     }
-                    .buttonStyle(PlainButtonStyle())
 
                     VStack {
-                        Image(systemName: "map.fill")
-                            .foregroundColor(.blue)
-                        Text(String(format: "%.1f km", ble.telemetry.remainingRange))
+                        Image(systemName: "thermometer")
+                            .font(.title)
+                        Text("\(Int(ble.telemetry.controllerTemp))°C")
                             .font(.headline)
+                        Text("MCU Temp")
+                            .font(.caption)
                     }
-                }
 
-                VStack {
-                    Text("Leistungsabgabe")
-                        .font(.caption)
-                    ProgressView(value: abs(ble.telemetry.current), total: 30)
-                        .accentColor(ble.telemetry.current >= 0 ? .orange : .green)
-                    Text(String(format: "%.0f W", ble.telemetry.current * ble.telemetry.voltage))
-                        .font(.caption)
-                }
-                .padding(.horizontal)
-
-                HStack(spacing: 20) {
-                    Button(action: { ble.lock() }) {
-                        VStack {
-                            Image(systemName: "lock.fill")
-                            Text("Sperren")
-                        }
+                    VStack {
+                        Image(systemName: "road.lanes")
+                            .font(.title)
+                        Text(String(format: "%.1f", ble.telemetry.totalMileage))
+                            .font(.headline)
+                        Text("Kilometer")
+                            .font(.caption)
                     }
-                    .buttonStyle(BorderedButtonStyle())
-
-                    Button(action: { ble.unlock() }) {
-                        VStack {
-                            Image(systemName: "lock.open.fill")
-                            Text("Entsperren")
-                        }
-                    }
-                    .buttonStyle(BorderedButtonStyle())
-                }
-                .padding(.horizontal)
-
-                Spacer()
-
-                Button(action: {
-                    if ble.scooterState.connectionState == .disconnected {
-                        ble.startScanning()
-                    }
-                }) {
-                    Text(ble.scooterState.connectionState == .disconnected ? "Verbinden" : "Verbunden")
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(ble.scooterState.connectionState == .connected ? Color.green : Color.blue)
-                        .foregroundColor(.white)
-                        .cornerRadius(10)
                 }
                 .padding()
+                .background(Color(.secondarySystemBackground))
+                .cornerRadius(15)
+
+                // Advanced Stats
+                VStack(spacing: 10) {
+                    StatRow(label: "Spannung", value: String(format: "%.1f V", ble.telemetry.voltage))
+                    StatRow(label: "Stromstärke", value: String(format: "%.1f A", ble.telemetry.current))
+                    StatRow(label: "Phasenstrom", value: String(format: "%.1f A", ble.telemetry.phaseCurrent))
+                    StatRow(label: "Leistung", value: String(format: "%.0f W", ble.telemetry.voltage * ble.telemetry.current))
+                }
+                .padding()
+
+                Spacer()
             }
-            .padding()
-            .navigationBarHidden(true)
+        }
+        .navigationTitle("Tacho")
+    }
+}
+
+struct StatRow: View {
+    var label: String
+    var value: String
+
+    var body: some View {
+        HStack {
+            Text(label)
+                .foregroundColor(.secondary)
+            Spacer()
+            Text(value)
+                .font(.system(.body, design: .monospaced))
         }
     }
 }
