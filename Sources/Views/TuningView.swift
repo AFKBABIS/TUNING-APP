@@ -6,6 +6,11 @@ struct TuningView: View {
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
 
+    // Field Weakening State
+    @State private var fwStartSpeed: Double = 25.0
+    @State private var fwInitialCurrent: Double = 5.0
+    @State private var fwVariableCurrent: Double = 10.0
+
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
@@ -75,6 +80,42 @@ struct TuningView: View {
                 Toggle("Akkuschonung (80%)", isOn: .constant(false))
             }
 
+            Section(header: Text("Feldschwächung (Field Weakening)")) {
+                VStack(alignment: .leading) {
+                    Text("Die Feldschwächung ermöglicht höhere Endgeschwindigkeiten, erhöht aber die Motortemperatur.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+
+                    HStack {
+                        Text("Startgeschwindigkeit")
+                        Spacer()
+                        Text("\(Int(fwStartSpeed)) km/h")
+                    }
+                    Slider(value: $fwStartSpeed, in: 0...35, step: 1)
+
+                    HStack {
+                        Text("Anfangsstrom")
+                        Spacer()
+                        Text("\(Int(fwInitialCurrent)) A")
+                    }
+                    Slider(value: $fwInitialCurrent, in: 0...20, step: 1)
+
+                    HStack {
+                        Text("Variable Stromstärke")
+                        Spacer()
+                        Text("\(Int(fwVariableCurrent)) A")
+                    }
+                    Slider(value: $fwVariableCurrent, in: 0...30, step: 1)
+
+                    Button("Feldschwächung anwenden") {
+                        ble.setFieldWeakening(startSpeed: Int(fwStartSpeed),
+                                             initialCurrent: Int(fwInitialCurrent),
+                                             variableCurrent: Int(fwVariableCurrent))
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+
             Section(header: Text("Software (Firmware Update)")) {
                 Picker("Ziel-Board", selection: $selectedBoard) {
                     Text("Dashboard (DIS)").tag(UInt8(0x01))
@@ -130,7 +171,18 @@ struct TuningView: View {
                 }
             }
         } message: {
-            Text("Sind Sie absolut sicher? Dieser Vorgang kann nicht rückgängig gemacht werden und führt zum Erlöschen der Betriebserlaubnis.")
+            VStack(alignment: .leading, spacing: 10) {
+                Text("ACHTUNG: Dieser Vorgang kann Ihren E-Roller dauerhaft beschädigen (Brick).")
+                    .fontWeight(.bold)
+
+                Text("Bitte stellen Sie folgendes sicher:")
+                Text("• Akkuladung > 50%")
+                Text("• Stabile Bluetooth-Verbindung")
+                Text("• E-Roller steht sicher auf dem Ständer")
+                Text("• Smartphone nicht sperren oder App verlassen")
+
+                Text("\nSind Sie absolut sicher? Dieser Vorgang kann nicht rückgängig gemacht werden und führt zum Erlöschen der Betriebserlaubnis.")
+            }
         }
     }
 }

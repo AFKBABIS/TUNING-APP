@@ -15,6 +15,9 @@ struct TelemetryData {
 
     var ridingMode: Int = 0 // 0: Eco, 1: Drive, 2: Sport
 
-    // Store all polled registers for deep diagnostic
-    var rawRegisters: [UInt8: Data] = [:]
+    var hasFieldWeakening: Bool = false
+    var phaseCurrent: Double = 0.0 // A
+
+    // Store all polled registers for deep diagnostic: [BoardID: [RegisterIndex: Data]]
+    var rawRegisters: [UInt8: [UInt8: Data]] = [:]
 }
