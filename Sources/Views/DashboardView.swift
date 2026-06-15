@@ -44,7 +44,7 @@ struct DashboardView: View {
                 }
 
                 VStack {
-                    Text("Leistungsabgabe")
+                    Text("Leistung")
                         .font(.caption)
                     ProgressView(value: abs(ble.telemetry.current), total: 30)
                         .accentColor(ble.telemetry.current >= 0 ? .orange : .green)

@@ -9,7 +9,7 @@ struct ContentView: View {
             DashboardView(ble: ble)
                 .tabItem {
                     Image(systemName: "speedometer")
-                    Text("Dashboard")
+                    Text("Tacho")
                 }
                 .tag(0)
 
@@ -18,7 +18,7 @@ struct ContentView: View {
             }
             .tabItem {
                 Image(systemName: "hammer.fill")
-                Text("Tuning")
+                Text("Einstellungen")
             }
             .tag(1)
 

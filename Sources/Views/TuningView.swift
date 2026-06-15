@@ -10,6 +10,11 @@ struct TuningView: View {
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
 
+    // Field Weakening (Feldschwächung) State
+    @State private var fwStartSpeed: Double = 20.0
+    @State private var fwInitialCurrent: Double = 5.0
+    @State private var fwVariableCurrent: Double = 10.0
+
     var body: some View {
         Form {
             Section(header: Text("Geschwindigkeit & Leistung")) {
@@ -24,6 +29,27 @@ struct TuningView: View {
 
                 Button("Tempolimit anwenden") {
                     ble.setSpeedLimit(kmh: Int(speedLimit))
+                }
+            }
+
+            Section(header: Text("Feldschwächung (Advanced Tuning)")) {
+                Text("Erfordert ScooterHacking Firmware (SHFW)")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+
+                VStack(alignment: .leading) {
+                    Text("Startgeschwindigkeit: \(Int(fwStartSpeed)) km/h")
+                    Slider(value: $fwStartSpeed, in: 0...30, step: 1)
+
+                    Text("Anfangsstrom: \(Int(fwInitialCurrent)) A")
+                    Slider(value: $fwInitialCurrent, in: 0...20, step: 1)
+
+                    Text("Variabler Strom: \(Int(fwVariableCurrent)) A")
+                    Slider(value: $fwVariableCurrent, in: 0...30, step: 1)
+                }
+
+                Button("Feldschwächung anwenden") {
+                    ble.setFieldWeakening(startSpeed: Int(fwStartSpeed), initialCurrent: Int(fwInitialCurrent), variableCurrent: Int(fwVariableCurrent))
                 }
             }
 
@@ -72,7 +98,6 @@ struct TuningView: View {
                     get: { true },
                     set: { ble.setAutoLock(enabled: $0) }
                 ))
-                Toggle("Akkuschonung (80%)", isOn: .constant(false))
             }
 
             Section(header: Text("Software (Firmware Update)")) {
@@ -85,13 +110,12 @@ struct TuningView: View {
 
                 if ble.isFlashing {
                     VStack {
-                        ProgressView("Flashing...", value: ble.flashProgress, total: 1.0)
+                        ProgressView("Flashen...", value: ble.flashProgress, total: 1.0)
                         Text("\(Int(ble.flashProgress * 100))%")
                     }
                 } else {
                     Button(firmwareData == nil ? "Firmware-Datei laden" : "Firmware geladen (\(firmwareData!.count) Bytes)") {
-                        // In a real app, this would open a UIDocumentPicker.
-                        // Here we simulate loading a 2KB dummy file for demonstration.
+                        // Simulation
                         firmwareData = Data(repeating: 0xAA, count: 2048)
                     }
 
@@ -105,6 +129,12 @@ struct TuningView: View {
                 Text("WARNUNG: Das Flashen falscher Firmware kann Ihren E-Roller dauerhaft beschädigen (Brick).")
                     .font(.caption)
                     .foregroundColor(.red)
+            }
+
+            Section(header: Text("Diagnose & Wartung")) {
+                NavigationLink(destination: DiagnosticDataView(ble: ble)) {
+                    Text("Erweiterte Diagnosedaten")
+                }
             }
 
             Section {
@@ -130,7 +160,7 @@ struct TuningView: View {
                 }
             }
         } message: {
-            Text("Sind Sie absolut sicher? Dieser Vorgang kann nicht rückgängig gemacht werden und führt zum Erlöschen der Betriebserlaubnis.")
+            Text("Sicherheits-Check:\n1. Akku > 50%?\n2. E-Roller steht stabil?\n3. Bluetooth-Verbindung stabil?\n\nDieser Vorgang kann nicht rückgängig gemacht werden.")
         }
     }
 }

@@ -34,12 +34,20 @@ struct CommandRegistry {
     static let regTCS: UInt8 = 0x7C
 
     // Registers (MCU)
+    static let regMcuPhaseCurrent: UInt8 = 0x20
     static let regMcuTemp: UInt8 = 0x25 // Controller Temp
     static let regMcuVoltage: UInt8 = 0x1F // MCU Voltage
+    static let regFieldWeakeningStartSpeed: UInt8 = 0x94
+    static let regFieldWeakeningInitialCurrent: UInt8 = 0x95
+    static let regFieldWeakeningVariableCurrent: UInt8 = 0x96
 
     // Registers (BMS)
+    static let regBmsRemainingCapacity: UInt8 = 0x16
+    static let regBmsTotalCapacity: UInt8 = 0x14
+    static let regBmsCycleCount: UInt8 = 0x18
     static let regBmsTemp: UInt8 = 0x1C // Battery Temp
     static let regBmsVoltage: UInt8 = 0x1A // Battery Voltage
+    static let regBmsCellBase: UInt8 = 0x40 // Start of 16 cell voltages
 
     // Registers (BLE)
     static let regPowerOff: UInt8 = 0x46
