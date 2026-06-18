@@ -6,8 +6,10 @@ struct TelemetryData {
     var remainingRange: Double = 0.0 // km
     var totalMileage: Double = 0.0 // km
 
-    var current: Double = 0.0 // A
-    var voltage: Double = 0.0 // V
+    var current: Double = 0.0 // A (Bus-Strom)
+    var phaseCurrent: Double = 0.0 // A (Phasenstrom)
+    var voltage: Double = 0.0 // V (BMS-Spannung)
+    var mcuVoltage: Double = 0.0 // V (MCU-Spannung)
     var power: Double = 0.0 // W
 
     var controllerTemp: Double = 0.0 // °C
@@ -15,6 +17,6 @@ struct TelemetryData {
 
     var ridingMode: Int = 0 // 0: Eco, 1: Drive, 2: Sport
 
-    // Store all polled registers for deep diagnostic
-    var rawRegisters: [UInt8: Data] = [:]
+    // Alle abgefragten Register für die Tiefendiagnose: [Board-ID: [Register-Index: Daten]]
+    var rawRegisters: [UInt8: [UInt8: Data]] = [:]
 }
