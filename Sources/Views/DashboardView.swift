@@ -36,20 +36,40 @@ struct DashboardView: View {
                     .buttonStyle(PlainButtonStyle())
 
                     VStack {
-                        Image(systemName: "map.fill")
+                        Image(systemName: "thermometer.medium")
+                            .foregroundColor(.red)
+                        Text(String(format: "%.1f °C", ble.telemetry.controllerTemp))
+                            .font(.headline)
+                    }
+
+                    VStack {
+                        Image(systemName: "gauge.medium")
                             .foregroundColor(.blue)
-                        Text(String(format: "%.1f km", ble.telemetry.remainingRange))
+                        Text(String(format: "%.0f W", ble.telemetry.power))
                             .font(.headline)
                     }
                 }
 
-                VStack {
-                    Text("Leistungsabgabe")
-                        .font(.caption)
+                VStack(spacing: 5) {
+                    HStack {
+                        Text("Bus-Strom")
+                            .font(.caption)
+                        Spacer()
+                        Text(String(format: "%.1f A", ble.telemetry.current))
+                            .font(.caption)
+                    }
                     ProgressView(value: abs(ble.telemetry.current), total: 30)
                         .accentColor(ble.telemetry.current >= 0 ? .orange : .green)
-                    Text(String(format: "%.0f W", ble.telemetry.current * ble.telemetry.voltage))
-                        .font(.caption)
+
+                    HStack {
+                        Text("Phasen-Strom")
+                            .font(.caption)
+                        Spacer()
+                        Text(String(format: "%.1f A", ble.telemetry.phaseCurrent))
+                            .font(.caption)
+                    }
+                    ProgressView(value: abs(ble.telemetry.phaseCurrent), total: 70)
+                        .accentColor(.purple)
                 }
                 .padding(.horizontal)
 
@@ -79,7 +99,7 @@ struct DashboardView: View {
                         ble.startScanning()
                     }
                 }) {
-                    Text(ble.scooterState.connectionState == .disconnected ? "Verbinden" : "Verbunden")
+                    Text(ble.scooterState.connectionState == .disconnected ? "Verbinden" : (ble.scooterState.connectionState == .connecting ? "Verbinde..." : "Verbunden"))
                         .frame(maxWidth: .infinity)
                         .padding()
                         .background(ble.scooterState.connectionState == .connected ? Color.green : Color.blue)

@@ -6,6 +6,11 @@ struct TuningView: View {
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
 
+    // Field Weakening State
+    @State private var fwStartSpeed: Double = 20.0
+    @State private var fwInitialCurrent: Double = 5.0
+    @State private var fwVariableCurrent: Double = 10.0
+
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
@@ -24,6 +29,48 @@ struct TuningView: View {
 
                 Button("Tempolimit anwenden") {
                     ble.setSpeedLimit(kmh: Int(speedLimit))
+                }
+            }
+
+            Section(header: Text("Feldschwächung (Advanced Tuning)")) {
+                VStack(alignment: .leading) {
+                    Text("Diese Funktionen benötigen eine kompatible Custom-Firmware (z.B. SHFW).")
+                        .font(.caption)
+                        .foregroundColor(.orange)
+
+                    VStack {
+                        HStack {
+                            Text("Start-Geschwindigkeit")
+                            Spacer()
+                            Text("\(Int(fwStartSpeed)) km/h")
+                        }
+                        Slider(value: $fwStartSpeed, in: 0...40, step: 1)
+                    }
+
+                    VStack {
+                        HStack {
+                            Text("Anfangsstrom")
+                            Spacer()
+                            Text("\(Int(fwInitialCurrent)) A")
+                        }
+                        Slider(value: $fwInitialCurrent, in: 0...20, step: 1)
+                    }
+
+                    VStack {
+                        HStack {
+                            Text("Variabler Strom")
+                            Spacer()
+                            Text("\(Int(fwVariableCurrent)) A")
+                        }
+                        Slider(value: $fwVariableCurrent, in: 0...30, step: 1)
+                    }
+
+                    Button("Feldschwächung anwenden") {
+                        ble.setFieldWeakening(startSpeed: Int(fwStartSpeed), initialCurrent: Int(fwInitialCurrent), variableCurrent: Int(fwVariableCurrent))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .buttonStyle(.borderedProminent)
+                    .padding(.top, 5)
                 }
             }
 
@@ -54,27 +101,6 @@ struct TuningView: View {
                 ))
             }
 
-            Section(header: Text("Sicherheit & Energie")) {
-                VStack {
-                    Text("Energierückgewinnung (KERS)")
-                    Picker("KERS", selection: Binding(
-                        get: { 1 },
-                        set: { ble.setKERS(level: $0) }
-                    )) {
-                        Text("Schwach").tag(0)
-                        Text("Mittel").tag(1)
-                        Text("Stark").tag(2)
-                    }
-                    .pickerStyle(SegmentedPickerStyle())
-                }
-
-                Toggle("Auto-Lock", isOn: Binding(
-                    get: { true },
-                    set: { ble.setAutoLock(enabled: $0) }
-                ))
-                Toggle("Akkuschonung (80%)", isOn: .constant(false))
-            }
-
             Section(header: Text("Software (Firmware Update)")) {
                 Picker("Ziel-Board", selection: $selectedBoard) {
                     Text("Dashboard (DIS)").tag(UInt8(0x01))
@@ -91,7 +117,6 @@ struct TuningView: View {
                 } else {
                     Button(firmwareData == nil ? "Firmware-Datei laden" : "Firmware geladen (\(firmwareData!.count) Bytes)") {
                         // In a real app, this would open a UIDocumentPicker.
-                        // Here we simulate loading a 2KB dummy file for demonstration.
                         firmwareData = Data(repeating: 0xAA, count: 2048)
                     }
 
@@ -122,15 +147,15 @@ struct TuningView: View {
         } message: {
             Text("Möchten Sie den E-Roller wirklich ausschalten?")
         }
-        .alert("Kritischer Vorgang", isPresented: $showingFlashAlert) {
+        .alert("Sicherheits-Checkliste", isPresented: $showingFlashAlert) {
             Button("Abbrechen", role: .cancel) {}
-            Button("Flashen bestätigen", role: .destructive) {
+            Button("Risiko verstehen & Flashen", role: .destructive) {
                 if let data = firmwareData {
                     ble.flashFirmware(data: data, targetBoard: selectedBoard)
                 }
             }
         } message: {
-            Text("Sind Sie absolut sicher? Dieser Vorgang kann nicht rückgängig gemacht werden und führt zum Erlöschen der Betriebserlaubnis.")
+            Text("Bevor Sie fortfahren, stellen Sie sicher:\n1. Akkustand ist über 50%\n2. Bluetooth-Verbindung ist stabil\n3. Scooter steht sicher\n4. Firmware ist für Segway F2 Pro geeignet\n\nEin Fehler kann den Controller zerstören.")
         }
     }
 }
