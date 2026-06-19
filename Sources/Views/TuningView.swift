@@ -6,6 +6,11 @@ struct TuningView: View {
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
 
+    // Field Weakening
+    @State private var fwStartSpeed: Double = 20.0
+    @State private var fwInitialCurrent: Double = 5.0
+    @State private var fwVariableCurrent: Double = 10.0
+
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
@@ -41,7 +46,7 @@ struct TuningView: View {
 
             Section(header: Text("Funktionen")) {
                 Toggle("Tempomat", isOn: Binding(
-                    get: { true }, // Placeholder
+                    get: { true },
                     set: { ble.setCruiseControl(enabled: $0) }
                 ))
                 Toggle("Traktionskontrolle (TCS)", isOn: Binding(
@@ -72,7 +77,35 @@ struct TuningView: View {
                     get: { true },
                     set: { ble.setAutoLock(enabled: $0) }
                 ))
-                Toggle("Akkuschonung (80%)", isOn: .constant(false))
+            }
+
+            Section(header: Text("Feldschwächung (Field Weakening)")) {
+                Text("Erfordert SHFW Firmware für höhere Endgeschwindigkeit.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+
+                VStack(alignment: .leading) {
+                    Text("Startgeschwindigkeit: \(Int(fwStartSpeed)) km/h")
+                    Slider(value: $fwStartSpeed, in: 0...40, step: 1)
+                }
+
+                VStack(alignment: .leading) {
+                    Text("Anfangsstrom: \(Int(fwInitialCurrent)) A")
+                    Slider(value: $fwInitialCurrent, in: 0...20, step: 1)
+                }
+
+                VStack(alignment: .leading) {
+                    Text("Variabler Strom: \(Int(fwVariableCurrent)) A")
+                    Slider(value: $fwVariableCurrent, in: 0...30, step: 1)
+                }
+
+                Button("Feldschwächung anwenden") {
+                    ble.setFieldWeakening(
+                        startSpeed: Int(fwStartSpeed),
+                        initialCurrent: Int(fwInitialCurrent),
+                        variableCurrent: Int(fwVariableCurrent)
+                    )
+                }
             }
 
             Section(header: Text("Software (Firmware Update)")) {
