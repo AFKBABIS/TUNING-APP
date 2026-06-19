@@ -19,8 +19,17 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     @Published var isFlashing: Bool = false
     private let iapService = IAPService()
     private var pendingPackets: [Data] = []
+    private var initialPacketCount: Int = 0
+    private var currentFirmwareData: Data?
+    private var currentTargetBoard: UInt8 = 0
+
+    enum IapState {
+        case idle, begin, writing, crc, reset
+    }
+    private var iapState: IapState = .idle
 
     // Diagnostic state
+    private var diagnosticBoard: UInt8 = 0x01
     private var diagnosticBlock: UInt8 = 0
 
     override init() {
@@ -91,6 +100,7 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     private func processPacket(_ data: Data) {
         guard data.count >= 4 else { return }
+        let board = data[1]
         let cmd = data[2]
         let index = data[3]
         let payload = data.dropFirst(4)
@@ -119,7 +129,7 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
                 startPolling()
             }
         case 0x04: // READ response
-            handleReadResponse(index: index, payload: payload)
+            handleReadResponse(board: board, index: index, payload: payload)
         case IAPService.cmdIapAck:
             handleIapAck(index: index)
         default:
@@ -127,40 +137,55 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         }
     }
 
-    private func handleReadResponse(index: UInt8, payload: Data) {
-        telemetry.rawRegisters[index] = payload
+    private func handleReadResponse(board: UInt8, index: UInt8, payload: Data) {
+        if telemetry.rawRegisters[board] == nil {
+            telemetry.rawRegisters[board] = [:]
+        }
+        telemetry.rawRegisters[board]?[index] = payload
 
-        switch index {
-        case CommandRegistry.regSpeed:
+        // Only update specific telemetry if it's from the expected board
+        switch (board, index) {
+        case (CommandRegistry.boardDIS, CommandRegistry.regSpeed):
             if payload.count >= 2 {
                 let speedRaw = UInt16(payload[0]) | UInt16(payload[1]) << 8
                 telemetry.speed = Double(speedRaw) / 10.0
             }
-        case CommandRegistry.regBatteryPercentage:
+        case (CommandRegistry.boardDIS, CommandRegistry.regBatteryPercentage):
             if payload.count >= 1 {
                 telemetry.batteryPercentage = Int(payload[0])
             }
-        case CommandRegistry.regCurrent:
+        case (CommandRegistry.boardDIS, CommandRegistry.regCurrent):
             if payload.count >= 2 {
                 let currentRaw = Int16(bitPattern: UInt16(payload[0]) | UInt16(payload[1]) << 8)
                 telemetry.current = Double(currentRaw) / 100.0
             }
-        case CommandRegistry.regOdometer:
+        case (CommandRegistry.boardDIS, CommandRegistry.regOdometer):
             if payload.count >= 4 {
                 let odoRaw = UInt32(payload[0]) | UInt32(payload[1]) << 8 | UInt32(payload[2]) << 16 | UInt32(payload[3]) << 24
                 telemetry.totalMileage = Double(odoRaw) / 1000.0
             }
-        case CommandRegistry.regMcuTemp:
+        case (CommandRegistry.boardMCU, CommandRegistry.regMcuTemp):
             if payload.count >= 2 {
                 telemetry.controllerTemp = Double(Int16(bitPattern: UInt16(payload[0]) | UInt16(payload[1]) << 8)) / 10.0
             }
-        case CommandRegistry.regBmsTemp:
+        case (CommandRegistry.boardBMS, CommandRegistry.regBmsTemp):
             if payload.count >= 2 {
                 telemetry.batteryTemp = Double(Int16(bitPattern: UInt16(payload[0]) | UInt16(payload[1]) << 8)) / 10.0
             }
-        case CommandRegistry.regBmsVoltage:
+        case (CommandRegistry.boardBMS, CommandRegistry.regBmsVoltage):
             if payload.count >= 2 {
                 telemetry.voltage = Double(UInt16(payload[0]) | UInt16(payload[1]) << 8) / 100.0
+            }
+        case (CommandRegistry.boardBMS, CommandRegistry.regBmsCells):
+            // Some BMS send a bulk read of 30 bytes for all 15 cells.
+            // We split them into individual registers for the UI.
+            if payload.count >= 30 {
+                for i in 0..<15 {
+                    let cellIdx = CommandRegistry.regBmsCells + UInt8(i)
+                    let start = i * 2
+                    let cellPayload = payload.subdata(in: start..<start+2)
+                    telemetry.rawRegisters[CommandRegistry.boardBMS]?[cellIdx] = cellPayload
+                }
             }
         default:
             break
@@ -194,28 +219,47 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardMCU, index: CommandRegistry.regMcuTemp, length: 2))
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardBMS, index: CommandRegistry.regBmsTemp, length: 2))
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardBMS, index: CommandRegistry.regBmsVoltage, length: 2))
+
+        // Poll BMS cells (bulk read)
+        sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardBMS, index: CommandRegistry.regBmsCells, length: 30))
     }
 
     private func pollDiagnosticData() {
+        let boards: [UInt8] = [
+            CommandRegistry.boardDIS,
+            CommandRegistry.boardMCU,
+            CommandRegistry.boardBLE,
+            CommandRegistry.boardBMS
+        ]
+
+        let board = boards[Int(diagnosticBoard % UInt8(boards.count))]
         let blockSize: UInt8 = 0x10
         let start = diagnosticBlock * blockSize
 
         for i in 0..<blockSize {
             let reg = start + i
             if reg > 0xA0 { break }
-            sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: reg, length: 2))
+            sendCommand(data: CommandRegistry.readRequest(board: board, index: reg, length: 2))
         }
 
-        diagnosticBlock = (diagnosticBlock + 1) % 10
+        diagnosticBlock += 1
+        if diagnosticBlock >= 10 {
+            diagnosticBlock = 0
+            diagnosticBoard = (diagnosticBoard + 1) % UInt8(boards.count)
+        }
     }
 
     func flashFirmware(data: Data, targetBoard: UInt8) {
         guard !isFlashing else { return }
         isFlashing = true
+        iapState = .begin
         flashProgress = 0.0
+        currentFirmwareData = data
+        currentTargetBoard = targetBoard
 
         let beginPacket = iapService.createBeginPacket(targetBoard: targetBoard, firmwareSize: UInt32(data.count))
         pendingPackets = iapService.createDataPackets(targetBoard: targetBoard, firmwareData: data)
+        initialPacketCount = pendingPackets.count
 
         sendCommand(data: beginPacket)
     }
@@ -223,15 +267,39 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     private func handleIapAck(index: UInt8) {
         guard isFlashing else { return }
 
-        if pendingPackets.isEmpty {
+        switch iapState {
+        case .begin:
+            iapState = .writing
+            sendNextIapPacket()
+        case .writing:
+            if pendingPackets.isEmpty {
+                iapState = .crc
+                if let data = currentFirmwareData {
+                    sendCommand(data: iapService.createCrcPacket(targetBoard: currentTargetBoard, firmwareData: data))
+                }
+            } else {
+                sendNextIapPacket()
+            }
+        case .crc:
+            iapState = .reset
+            sendCommand(data: iapService.createResetPacket(targetBoard: currentTargetBoard))
+        case .reset:
+            iapState = .idle
             isFlashing = false
             flashProgress = 1.0
-            return
+            currentFirmwareData = nil
+        default:
+            break
         }
+    }
 
+    private func sendNextIapPacket() {
+        guard !pendingPackets.isEmpty else { return }
         let nextPacket = pendingPackets.removeFirst()
-        let total = Float(pendingPackets.count + 1)
-        flashProgress = 1.0 - (Float(pendingPackets.count) / total)
+
+        if initialPacketCount > 0 {
+            flashProgress = 1.0 - (Float(pendingPackets.count) / Float(initialPacketCount))
+        }
 
         sendCommand(data: nextPacket)
     }
@@ -267,6 +335,16 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     func setAutoLock(enabled: Bool) {
         sendCommand(data: CommandRegistry.writeBitRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regFeatures, bit: 2, value: enabled))
+    }
+
+    func setFieldWeakening(startSpeed: Int, initialCurrent: Int, variableCurrent: Int) {
+        sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regFwStartSpeed, payload: Data([UInt8(startSpeed)])))
+
+        let initCur = UInt16(initialCurrent * 100)
+        sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regFwInitialCurrent, payload: Data([UInt8(initCur & 0xFF), UInt8((initCur >> 8) & 0xFF)])))
+
+        let varCur = UInt16(variableCurrent * 100)
+        sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regFwVariableCurrent, payload: Data([UInt8(varCur & 0xFF), UInt8((varCur >> 8) & 0xFF)])))
     }
 
     func lock() {

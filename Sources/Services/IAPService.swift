@@ -45,6 +45,15 @@ class IAPService {
         return packets
     }
 
+    func createCrcPacket(targetBoard: UInt8, firmwareData: Data) -> Data {
+        let crc = calculateCRC(data: firmwareData)
+        return Data([0x3E, targetBoard, IAPService.cmdIapCrc, 0x00, 0x02, UInt8(crc & 0xFF), UInt8((crc >> 8) & 0xFF)])
+    }
+
+    func createResetPacket(targetBoard: UInt8) -> Data {
+        return Data([0x3E, targetBoard, IAPService.cmdIapReset, 0x00, 0x00])
+    }
+
     func calculateCRC(data: Data) -> UInt16 {
         var crc: UInt16 = 0xFFFF
         for byte in data {
