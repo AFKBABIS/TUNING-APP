@@ -43,13 +43,20 @@ struct DashboardView: View {
                     }
                 }
 
-                VStack {
+                VStack(spacing: 4) {
                     Text("Leistungsabgabe")
                         .font(.caption)
                     ProgressView(value: abs(ble.telemetry.current), total: 30)
                         .accentColor(ble.telemetry.current >= 0 ? .orange : .green)
-                    Text(String(format: "%.0f W", ble.telemetry.current * ble.telemetry.voltage))
-                        .font(.caption)
+                    HStack {
+                        Text(String(format: "%.1f A", ble.telemetry.current))
+                        Spacer()
+                        Text(String(format: "%.0f W", ble.telemetry.current * ble.telemetry.voltage))
+                        Spacer()
+                        Text(String(format: "Phase: %.1f A", ble.telemetry.phaseCurrent))
+                    }
+                    .font(.caption)
+                    .monospacedDigit()
                 }
                 .padding(.horizontal)
 
