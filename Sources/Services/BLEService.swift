@@ -22,6 +22,13 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     // Diagnostic state
     private var diagnosticBlock: UInt8 = 0
+    private var diagnosticBoardIdx: Int = 0
+    private let diagnosticBoards: [UInt8] = [
+        CommandRegistry.boardDIS,
+        CommandRegistry.boardMCU,
+        CommandRegistry.boardBLE,
+        CommandRegistry.boardBMS
+    ]
 
     override init() {
         super.init()
@@ -119,7 +126,8 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
                 startPolling()
             }
         case 0x04: // READ response
-            handleReadResponse(index: index, payload: payload)
+            let board = data[1]
+            handleReadResponse(board: board, index: index, payload: payload)
         case IAPService.cmdIapAck:
             handleIapAck(index: index)
         default:
@@ -127,8 +135,11 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         }
     }
 
-    private func handleReadResponse(index: UInt8, payload: Data) {
-        telemetry.rawRegisters[index] = payload
+    private func handleReadResponse(board: UInt8, index: UInt8, payload: Data) {
+        if telemetry.rawRegisters[board] == nil {
+            telemetry.rawRegisters[board] = [:]
+        }
+        telemetry.rawRegisters[board]?[index] = payload
 
         switch index {
         case CommandRegistry.regSpeed:
@@ -162,6 +173,58 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
             if payload.count >= 2 {
                 telemetry.voltage = Double(UInt16(payload[0]) | UInt16(payload[1]) << 8) / 100.0
             }
+        case CommandRegistry.regSpeedLimit:
+            if payload.count >= 2 {
+                scooterState.speedLimit = Int(UInt16(payload[0]) | UInt16(payload[1]) << 8) / 10
+            }
+        case CommandRegistry.regFeatures:
+            if payload.count >= 2 {
+                let bits = UInt16(payload[0]) | UInt16(payload[1]) << 8
+                scooterState.cruiseControl = (bits & (1 << 3)) != 0
+                scooterState.autoLock = (bits & (1 << 2)) != 0
+                scooterState.tailLightAlwaysOn = (bits & (1 << 10)) != 0
+            }
+        case CommandRegistry.regTCS:
+            if payload.count >= 2 {
+                let bits = UInt16(payload[0]) | UInt16(payload[1]) << 8
+                scooterState.tractionControl = (bits & (1 << 13)) != 0
+            }
+        case CommandRegistry.regKersLevel:
+            if payload.count >= 1 {
+                scooterState.kersLevel = Int(payload[0])
+            }
+        case CommandRegistry.regFwStartSpeed:
+            if payload.count >= 1 {
+                scooterState.fwStartSpeed = Int(payload[0])
+                scooterState.hasFieldWeakening = true
+            }
+        case CommandRegistry.regFwInitialCurrent:
+            if payload.count >= 2 {
+                scooterState.fwInitialCurrent = Int(UInt16(payload[0]) | UInt16(payload[1]) << 8)
+            }
+        case CommandRegistry.regFwVariableCurrent:
+            if payload.count >= 2 {
+                scooterState.fwVariableCurrent = Int(UInt16(payload[0]) | UInt16(payload[1]) << 8)
+            }
+        case CommandRegistry.regPhaseCurrent:
+            if payload.count >= 2 {
+                let currentRaw = Int16(bitPattern: UInt16(payload[0]) | UInt16(payload[1]) << 8)
+                telemetry.phaseCurrent = Double(currentRaw) / 100.0
+            }
+        case CommandRegistry.regBmsCells:
+            // Assuming we receive a bulk read or handle individual cell registers if polled
+            if payload.count >= 30 {
+                for i in 0..<15 {
+                    let cellRaw = UInt16(payload[i*2]) | UInt16(payload[i*2+1]) << 8
+                    telemetry.cellVoltages[i] = Double(cellRaw) / 1000.0
+                }
+            } else if payload.count >= 2 && index >= 0x40 && index <= 0x5D {
+                let cellIdx = Int((index - 0x40) / 2)
+                if cellIdx < 15 {
+                    let cellRaw = UInt16(payload[0]) | UInt16(payload[1]) << 8
+                    telemetry.cellVoltages[cellIdx] = Double(cellRaw) / 1000.0
+                }
+            }
         default:
             break
         }
@@ -192,21 +255,31 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regOdometer, length: 4))
 
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardMCU, index: CommandRegistry.regMcuTemp, length: 2))
+        sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardMCU, index: CommandRegistry.regPhaseCurrent, length: 2))
+
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardBMS, index: CommandRegistry.regBmsTemp, length: 2))
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardBMS, index: CommandRegistry.regBmsVoltage, length: 2))
+
+        // Poll first 10 cells (20 bytes)
+        sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardBMS, index: CommandRegistry.regBmsCells, length: 20))
     }
 
     private func pollDiagnosticData() {
         let blockSize: UInt8 = 0x10
         let start = diagnosticBlock * blockSize
+        let board = diagnosticBoards[diagnosticBoardIdx]
 
         for i in 0..<blockSize {
             let reg = start + i
             if reg > 0xA0 { break }
-            sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: reg, length: 2))
+            sendCommand(data: CommandRegistry.readRequest(board: board, index: reg, length: 2))
         }
 
-        diagnosticBlock = (diagnosticBlock + 1) % 10
+        diagnosticBlock += 1
+        if diagnosticBlock >= 10 {
+            diagnosticBlock = 0
+            diagnosticBoardIdx = (diagnosticBoardIdx + 1) % diagnosticBoards.count
+        }
     }
 
     func flashFirmware(data: Data, targetBoard: UInt8) {
@@ -240,6 +313,7 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         let value = UInt16(kmh * 10)
         let payload = Data([UInt8(value & 0xFF), UInt8((value >> 8) & 0xFF)])
         sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regSpeedLimit, payload: payload))
+        scooterState.speedLimit = kmh
     }
 
     func changeRegion(sn: String) {
@@ -250,23 +324,42 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     func setCruiseControl(enabled: Bool) {
         sendCommand(data: CommandRegistry.writeBitRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regFeatures, bit: 3, value: enabled))
+        scooterState.cruiseControl = enabled
     }
 
     func setTailLight(enabled: Bool) {
         sendCommand(data: CommandRegistry.writeBitRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regFeatures, bit: 10, value: enabled))
+        scooterState.tailLightAlwaysOn = enabled
     }
 
     func setTCS(enabled: Bool) {
         sendCommand(data: CommandRegistry.writeBitRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regTCS, bit: 13, value: enabled))
+        scooterState.tractionControl = enabled
     }
 
     func setKERS(level: Int) {
         let payload = Data([UInt8(level)])
         sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regKersLevel, payload: payload))
+        scooterState.kersLevel = level
     }
 
     func setAutoLock(enabled: Bool) {
         sendCommand(data: CommandRegistry.writeBitRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regFeatures, bit: 2, value: enabled))
+        scooterState.autoLock = enabled
+    }
+
+    func setFieldWeakening(startSpeed: Int, initialCurrent: Int, variableCurrent: Int) {
+        sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regFwStartSpeed, payload: Data([UInt8(startSpeed)])))
+
+        let iCur = UInt16(initialCurrent)
+        sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regFwInitialCurrent, payload: Data([UInt8(iCur & 0xFF), UInt8((iCur >> 8) & 0xFF)])))
+
+        let vCur = UInt16(variableCurrent)
+        sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regFwVariableCurrent, payload: Data([UInt8(vCur & 0xFF), UInt8((vCur >> 8) & 0xFF)])))
+
+        scooterState.fwStartSpeed = startSpeed
+        scooterState.fwInitialCurrent = initialCurrent
+        scooterState.fwVariableCurrent = variableCurrent
     }
 
     func lock() {
