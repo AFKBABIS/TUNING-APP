@@ -6,6 +6,12 @@ struct TuningView: View {
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
 
+    // Expert Mode
+    @State private var showExpertMode = false
+    @State private var expertBoard: UInt8 = 0x01
+    @State private var expertReg: String = ""
+    @State private var expertData: String = ""
+
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
@@ -72,7 +78,42 @@ struct TuningView: View {
                     get: { true },
                     set: { ble.setAutoLock(enabled: $0) }
                 ))
-                Toggle("Akkuschonung (80%)", isOn: .constant(false))
+            }
+
+            Section(header: Text("Advanced: Field Weakening"), footer: Text("Field Weakening (Feldschwächung) ermöglicht höhere Geschwindigkeiten bei niedrigerer Akkuspannung, erhöht jedoch die Wärmeentwicklung im Motor.")) {
+                NavigationLink("Field Weakening Info") {
+                    FieldWeakeningInfoView()
+                }
+
+                Text("Start-Geschwindigkeit: 25 km/h")
+                    .foregroundColor(.secondary)
+                Text("Anfangsstrom: 5.0 A")
+                    .foregroundColor(.secondary)
+            }
+
+            Section(header: Text("Experten-Modus")) {
+                Toggle("Experten-Modus aktivieren", isOn: $showExpertMode)
+
+                if showExpertMode {
+                    Picker("Ziel-Board", selection: $expertBoard) {
+                        Text("DIS").tag(UInt8(0x01))
+                        Text("MCU").tag(UInt8(0x02))
+                        Text("BLE").tag(UInt8(0x04))
+                        Text("BMS").tag(UInt8(0x05))
+                    }
+                    TextField("Register (Hex, z.B. 93)", text: $expertReg)
+                        .font(.system(.body, design: .monospaced))
+                    TextField("Daten (Hex, z.B. 5E01)", text: $expertData)
+                        .font(.system(.body, design: .monospaced))
+
+                    Button("Rohdaten schreiben") {
+                        if let reg = UInt8(expertReg, radix: 16),
+                           let payload = dataFromHexString(expertData) {
+                            ble.writeRaw(board: expertBoard, regIndex: reg, payload: payload)
+                        }
+                    }
+                    .disabled(expertReg.isEmpty || expertData.isEmpty)
+                }
             }
 
             Section(header: Text("Software (Firmware Update)")) {
@@ -83,24 +124,18 @@ struct TuningView: View {
                     Text("Batterie (BMS)").tag(UInt8(0x05))
                 }
 
-                if ble.isFlashing {
-                    VStack {
-                        ProgressView("Flashing...", value: ble.flashProgress, total: 1.0)
-                        Text("\(Int(ble.flashProgress * 100))%")
-                    }
-                } else {
-                    Button(firmwareData == nil ? "Firmware-Datei laden" : "Firmware geladen (\(firmwareData!.count) Bytes)") {
-                        // In a real app, this would open a UIDocumentPicker.
-                        // Here we simulate loading a 2KB dummy file for demonstration.
-                        firmwareData = Data(repeating: 0xAA, count: 2048)
-                    }
+                Text("Das Flashen von Custom Firmware (SHFW) erfordert eine kompatible Controller-Version.")
+                    .font(.caption)
 
-                    Button("Custom Firmware (SHFW) flashen") {
-                        showingFlashAlert = true
-                    }
-                    .disabled(firmwareData == nil)
-                    .foregroundColor(firmwareData == nil ? .gray : .red)
+                Button("Firmware-Datei laden") {
+                    firmwareData = Data(repeating: 0xAA, count: 2048)
                 }
+
+                Button("Custom Firmware (SHFW) flashen") {
+                    showingFlashAlert = true
+                }
+                .disabled(firmwareData == nil)
+                .foregroundColor(firmwareData == nil ? .gray : .red)
 
                 Text("WARNUNG: Das Flashen falscher Firmware kann Ihren E-Roller dauerhaft beschädigen (Brick).")
                     .font(.caption)
@@ -132,5 +167,49 @@ struct TuningView: View {
         } message: {
             Text("Sind Sie absolut sicher? Dieser Vorgang kann nicht rückgängig gemacht werden und führt zum Erlöschen der Betriebserlaubnis.")
         }
+    }
+
+    private func dataFromHexString(_ hex: String) -> Data? {
+        var data = Data()
+        var hexString = hex.replacingOccurrences(of: " ", with: "")
+        if hexString.count % 2 != 0 { return nil }
+
+        var index = hexString.startIndex
+        while index < hexString.endIndex {
+            let nextIndex = hexString.index(index, offsetBy: 2)
+            if let byte = UInt8(hexString[index..<nextIndex], radix: 16) {
+                data.append(byte)
+            } else {
+                return nil
+            }
+            index = nextIndex
+        }
+        return data
+    }
+}
+
+struct FieldWeakeningInfoView: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 15) {
+                Text("Was ist Field Weakening?")
+                    .font(.title2).bold()
+                Text("Field Weakening (Feldschwächung) ist eine Technik zur Steuerung von bürstenlosen Motoren. Durch eine gezielte Phasenverschiebung des Stroms wird das Magnetfeld des Rotors 'geschwächt', wodurch der Motor höhere Drehzahlen erreichen kann, als es die Akkuspannung normalerweise zulassen würde.")
+
+                Text("Wichtige Parameter:")
+                    .font(.headline)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("• Start-Geschwindigkeit: Ab wann der Effekt einsetzt.")
+                    Text("• Anfangsstrom: Die Stärke der Schwächung zu Beginn.")
+                    Text("• Variabler Strom: Zusätzliche Schwächung pro km/h.")
+                }
+
+                Text("Risiken:")
+                    .font(.headline)
+                Text("Erhöhte Wärmeentwicklung im Motor und Controller. Lange Fahrten mit aktiver Feldschwächung können die Hardware beschädigen.")
+            }
+            .padding()
+        }
+        .navigationTitle("Field Weakening Info")
     }
 }

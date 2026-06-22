@@ -5,49 +5,67 @@ struct InfoView: View {
 
     var body: some View {
         List {
-            Section(header: Text("Geräteinformationen")) {
-                InfoRow(label: "Modell", value: "Segway F2 Pro")
-                InfoRow(label: "Seriennummer", value: ble.scooterState.serialNumber)
-                InfoRow(label: "MAC-Adresse", value: ble.scooterState.macAddress)
+            Section(header: Text("Hardware-Informationen")) {
+                HStack {
+                    Text("Modell")
+                    Spacer()
+                    Text("Segway F2 Pro")
+                }
+                HStack {
+                    Text("Seriennummer")
+                    Spacer()
+                    Text(ble.scooterState.serialNumber)
+                        .font(.system(.body, design: .monospaced))
+                }
             }
 
             Section(header: Text("Firmware-Versionen")) {
-                InfoRow(label: "Dashboard", value: ble.scooterState.dashboardVersion)
-                InfoRow(label: "Controller", value: ble.scooterState.mcuVersion)
-                InfoRow(label: "Bluetooth", value: ble.scooterState.bleVersion)
-                InfoRow(label: "Batterie (BMS)", value: ble.scooterState.bmsVersion)
-            }
-
-            Section(header: Text("Batteriedetails")) {
-                InfoRow(label: "Spannung", value: String(format: "%.2f V", ble.telemetry.voltage))
-                InfoRow(label: "Stromstärke", value: String(format: "%.2f A", ble.telemetry.current))
-                InfoRow(label: "Temperatur", value: String(format: "%.1f °C", ble.telemetry.batteryTemp))
-
-                NavigationLink("Detaillierte Akkudaten") {
-                    BatteryDetailView(ble: ble)
+                HStack {
+                    Text("Dashboard (DIS)")
+                    Spacer()
+                    Text(ble.scooterState.dashboardVersion)
+                }
+                HStack {
+                    Text("Controller (MCU)")
+                    Spacer()
+                    Text(ble.scooterState.mcuVersion)
+                }
+                HStack {
+                    Text("Bluetooth (BLE)")
+                    Spacer()
+                    Text(ble.scooterState.bleVersion)
+                }
+                HStack {
+                    Text("Batterie (BMS)")
+                    Spacer()
+                    Text(ble.scooterState.bmsVersion)
                 }
             }
 
-            Section(header: Text("Diagnose")) {
-                NavigationLink("Erweiterte Echtzeitdaten") {
-                    DiagnosticDataView(ble: ble)
+            Section(header: Text("Diagnose & Support")) {
+                NavigationLink(destination: DiagnosticDataView(ble: ble)) {
+                    HStack {
+                        Image(systemName: "waveform.path.ecg")
+                        Text("Erweiterte Diagnose (Register)")
+                    }
+                }
+
+                Link(destination: URL(string: "https://scooterhacking.org")!) {
+                    HStack {
+                        Image(systemName: "safari")
+                        Text("ScooterHacking Wiki")
+                    }
+                }
+            }
+
+            Section(header: Text("App Info")) {
+                HStack {
+                    Text("Version")
+                    Spacer()
+                    Text("1.0.0 (Expert Edition)")
                 }
             }
         }
-        .navigationTitle("Informationen")
-    }
-}
-
-struct InfoRow: View {
-    let label: String
-    let value: String
-
-    var body: some View {
-        HStack {
-            Text(label)
-            Spacer()
-            Text(value)
-                .foregroundColor(.secondary)
-        }
+        .navigationTitle("Info")
     }
 }
