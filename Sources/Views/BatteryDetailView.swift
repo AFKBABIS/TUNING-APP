@@ -23,17 +23,26 @@ struct BatteryDetailView: View {
                 }
             }
 
-            Section(header: Text("Zellspannungen (Geschätzt)")) {
-                ForEach(1...10, id: \.self) { cell in
+            Section(header: Text("Zellspannungen (BMS)")) {
+                ForEach(0..<15, id: \.self) { i in
+                    let reg = CommandRegistry.regBmsCellStart + UInt8(i * 2)
+                    let voltage = getVoltage(board: CommandRegistry.boardBMS, reg: reg)
                     HStack {
-                        Text("Zelle \(cell)")
+                        Text("Zelle \(i + 1)")
                         Spacer()
-                        Text(String(format: "%.3f V", ble.telemetry.voltage / 10.0))
-                            .foregroundColor(.secondary)
+                        Text(voltage > 0 ? String(format: "%.3f V", voltage) : "--")
+                            .foregroundColor(voltage > 0 ? .primary : .secondary)
+                            .font(.system(.body, design: .monospaced))
                     }
                 }
             }
         }
         .navigationTitle("Akkudetails")
+    }
+
+    private func getVoltage(board: UInt8, reg: UInt8) -> Double {
+        guard let data = ble.telemetry.rawRegisters[board]?[reg], data.count >= 2 else { return 0.0 }
+        let raw = UInt16(data[0]) | UInt16(data[1]) << 8
+        return Double(raw) / 1000.0
     }
 }

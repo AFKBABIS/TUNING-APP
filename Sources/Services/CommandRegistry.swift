@@ -33,13 +33,20 @@ struct CommandRegistry {
     static let regFeatures: UInt8 = 0x7D // Cruise, Auto-Lock, Tail Light, etc.
     static let regTCS: UInt8 = 0x7C
 
+    // Field Weakening (DIS/MCU depending on firmware version, usually DIS handles logic)
+    static let regFwStartSpeed: UInt8 = 0x94
+    static let regFwInitialCurrent: UInt8 = 0x95
+    static let regFwVariableCurrent: UInt8 = 0x96
+
     // Registers (MCU)
     static let regMcuTemp: UInt8 = 0x25 // Controller Temp
     static let regMcuVoltage: UInt8 = 0x1F // MCU Voltage
+    static let regPhaseCurrent: UInt8 = 0x20 // Phase Current
 
     // Registers (BMS)
     static let regBmsTemp: UInt8 = 0x1C // Battery Temp
     static let regBmsVoltage: UInt8 = 0x1A // Battery Voltage
+    static let regBmsCellStart: UInt8 = 0x40 // Cells 1-15 (0x40 - 0x5D)
 
     // Registers (BLE)
     static let regPowerOff: UInt8 = 0x46
