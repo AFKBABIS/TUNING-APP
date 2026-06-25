@@ -24,6 +24,9 @@ struct CommandRegistry {
     static let regSerialNumber: UInt8 = 0x10
     static let regSpeed: UInt8 = 0x26
     static let regSpeedLimit: UInt8 = 0x93
+    static let regFwStartSpeed: UInt8 = 0x94
+    static let regFwInitialCurrent: UInt8 = 0x95
+    static let regFwVariableCurrent: UInt8 = 0x96
     static let regBatteryPercentage: UInt8 = 0xB5
     static let regTotalMileage: UInt8 = 0xB7
     static let regRidingMode: UInt8 = 0x74
@@ -40,6 +43,7 @@ struct CommandRegistry {
     // Registers (BMS)
     static let regBmsTemp: UInt8 = 0x1C // Battery Temp
     static let regBmsVoltage: UInt8 = 0x1A // Battery Voltage
+    static let regBmsCellBase: UInt8 = 0x40 // Cell 1
 
     // Registers (BLE)
     static let regPowerOff: UInt8 = 0x46

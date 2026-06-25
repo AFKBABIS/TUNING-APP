@@ -10,6 +10,11 @@ struct TuningView: View {
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
 
+    // Field Weakening (FW) State
+    @State private var fwStartSpeed: Double = 20.0
+    @State private var fwInitialCurrent: Double = 5.0
+    @State private var fwVariableCurrent: Double = 10.0
+
     var body: some View {
         Form {
             Section(header: Text("Geschwindigkeit & Leistung")) {
@@ -75,6 +80,41 @@ struct TuningView: View {
                 Toggle("Akkuschonung (80%)", isOn: .constant(false))
             }
 
+            Section(header: Text("Field Weakening (Feldschwächung)")) {
+                VStack(alignment: .leading) {
+                    HStack {
+                        Text("Start-Geschwindigkeit")
+                        Spacer()
+                        Text("\(Int(fwStartSpeed)) km/h")
+                    }
+                    Slider(value: $fwStartSpeed, in: 0...35, step: 1)
+
+                    HStack {
+                        Text("Anfangsstrom")
+                        Spacer()
+                        Text(String(format: "%.1f A", fwInitialCurrent))
+                    }
+                    Slider(value: $fwInitialCurrent, in: 0...20, step: 0.5)
+
+                    HStack {
+                        Text("Variabler Strom")
+                        Spacer()
+                        Text(String(format: "%.1f A", fwVariableCurrent))
+                    }
+                    Slider(value: $fwVariableCurrent, in: 0...30, step: 0.5)
+
+                    Button("FW-Parameter anwenden") {
+                        ble.setFieldWeakening(startSpeed: Int(fwStartSpeed), initialCurrent: fwInitialCurrent, variableCurrent: fwVariableCurrent)
+                    }
+                    .padding(.top, 5)
+                }
+
+                NavigationLink(destination: FWInfoView()) {
+                    Label("Was ist Feldschwächung?", systemImage: "questionmark.circle")
+                        .foregroundColor(.blue)
+                }
+            }
+
             Section(header: Text("Software (Firmware Update)")) {
                 Picker("Ziel-Board", selection: $selectedBoard) {
                     Text("Dashboard (DIS)").tag(UInt8(0x01))
@@ -132,5 +172,34 @@ struct TuningView: View {
         } message: {
             Text("Sind Sie absolut sicher? Dieser Vorgang kann nicht rückgängig gemacht werden und führt zum Erlöschen der Betriebserlaubnis.")
         }
+    }
+}
+
+struct FWInfoView: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 15) {
+                Text("Feldschwächung (Field Weakening)")
+                    .font(.title)
+                    .bold()
+
+                Text("Feldschwächung ist eine Technik, um die Höchstgeschwindigkeit des Motors über seine physikalische Nenndrehzahl hinaus zu erhöhen. Dies geschieht durch eine gezielte Schwächung des Magnetfelds im Motor.")
+
+                Text("Parameter:")
+                    .font(.headline)
+
+                Text("• Start-Geschwindigkeit: Ab welcher Geschwindigkeit die Feldschwächung aktiv wird.")
+                Text("• Anfangsstrom: Der Strom, der zu Beginn der Feldschwächung angelegt wird.")
+                Text("• Variabler Strom: Zusätzlicher Strom, der proportional zur Geschwindigkeit steigt.")
+
+                Text("WICHTIG: Diese Funktion setzt eine 'ScooterHacking Firmware' (SHFW) voraus. Die Nutzung erhöht die Wärmeentwicklung im Motor und Controller erheblich.")
+                    .foregroundColor(.red)
+                    .padding()
+                    .background(Color.red.opacity(0.1))
+                    .cornerRadius(8)
+            }
+            .padding()
+        }
+        .navigationTitle("Info: Feldschwächung")
     }
 }
