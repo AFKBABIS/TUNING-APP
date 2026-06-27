@@ -7,14 +7,6 @@ class IAPService {
     static let cmdIapReset: UInt8 = 0x0A
     static let cmdIapAck: UInt8 = 0x0B
 
-    struct IAPHeader {
-        let board: UInt8
-        let targetBoard: UInt8
-        let cmd: UInt8
-        let index: UInt8
-        let length: UInt8
-    }
-
     func createBeginPacket(targetBoard: UInt8, firmwareSize: UInt32) -> Data {
         var data = Data([0x3E, targetBoard, IAPService.cmdIapBegin, 0x00, 0x04])
         data.append(UInt8((firmwareSize >> 24) & 0xFF))
@@ -34,7 +26,7 @@ class IAPService {
             let chunk = firmwareData.subdata(in: offset..<end)
 
             var packet = Data([0x3E, targetBoard, IAPService.cmdIapWr])
-            packet.append(UInt8(offset / chunkSize)) // Simple index logic
+            packet.append(UInt8((offset / chunkSize) & 0xFF))
             packet.append(UInt8(chunk.count))
             packet.append(chunk)
 
@@ -43,6 +35,17 @@ class IAPService {
         }
 
         return packets
+    }
+
+    func createCrcPacket(targetBoard: UInt8, crc: UInt16) -> Data {
+        var data = Data([0x3E, targetBoard, IAPService.cmdIapCrc, 0x00, 0x02])
+        data.append(UInt8((crc >> 8) & 0xFF))
+        data.append(UInt8(crc & 0xFF))
+        return data
+    }
+
+    func createResetPacket(targetBoard: UInt8) -> Data {
+        return Data([0x3E, targetBoard, IAPService.cmdIapReset, 0x00, 0x00])
     }
 
     func calculateCRC(data: Data) -> UInt16 {
