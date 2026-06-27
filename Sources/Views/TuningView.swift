@@ -6,6 +6,11 @@ struct TuningView: View {
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
 
+    // Field Weakening State
+    @State private var fwStartSpeed: Double = 20.0
+    @State private var fwInitialCurrent: Double = 5.0
+    @State private var fwVariableCurrent: Double = 10.0
+
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
@@ -73,6 +78,33 @@ struct TuningView: View {
                     set: { ble.setAutoLock(enabled: $0) }
                 ))
                 Toggle("Akkuschonung (80%)", isOn: .constant(false))
+            }
+
+            Section(header: Text("Feldschwächung (Field Weakening)")) {
+                Text("ACHTUNG: Erhöht die Endgeschwindigkeit durch Schwächung des Magnetfelds, führt aber zu höherer Hitzeentwicklung im Motor.")
+                    .font(.caption)
+                    .foregroundColor(.orange)
+
+                VStack(alignment: .leading) {
+                    Text("Startgeschwindigkeit: \(Int(fwStartSpeed)) km/h")
+                    Slider(value: $fwStartSpeed, in: 0...30, step: 1)
+                }
+                VStack(alignment: .leading) {
+                    Text("Anfangsstrom: \(String(format: "%.1f", fwInitialCurrent)) A")
+                    Slider(value: $fwInitialCurrent, in: 0...20, step: 0.5)
+                }
+                VStack(alignment: .leading) {
+                    Text("Variabler Strom: \(String(format: "%.1f", fwVariableCurrent)) A")
+                    Slider(value: $fwVariableCurrent, in: 0...30, step: 0.5)
+                }
+
+                Button("Parameter anwenden") {
+                    ble.setFieldWeakening(startSpeed: Int(fwStartSpeed), initialCurrent: fwInitialCurrent, variableCurrent: fwVariableCurrent)
+                }
+
+                Text("Erfordert ScooterHacking Firmware (SHFW).")
+                    .font(.caption)
+                    .italic()
             }
 
             Section(header: Text("Software (Firmware Update)")) {
