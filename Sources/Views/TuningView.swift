@@ -6,6 +6,16 @@ struct TuningView: View {
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
 
+    // Field Weakening
+    @State private var fwStartSpeed: Double = 20.0
+    @State private var fwInitialCurrent: Double = 5.0
+    @State private var fwVariableCurrent: Double = 10.0
+
+    // Expert Mode
+    @State private var expertBoard: UInt8 = 0x01
+    @State private var expertIndex: String = "00"
+    @State private var expertPayload: String = ""
+
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
     @State private var firmwareData: Data? = nil
@@ -54,6 +64,27 @@ struct TuningView: View {
                 ))
             }
 
+            Section(header: Text("Feldschwächung (Field Weakening)")) {
+                VStack(alignment: .leading) {
+                    Text("Startgeschwindigkeit: \(Int(fwStartSpeed)) km/h")
+                    Slider(value: $fwStartSpeed, in: 0...35, step: 1)
+
+                    Text("Anfangsstrom: \(Int(fwInitialCurrent)) A")
+                    Slider(value: $fwInitialCurrent, in: 0...30, step: 1)
+
+                    Text("Variabler Strom: \(Int(fwVariableCurrent)) A")
+                    Slider(value: $fwVariableCurrent, in: 0...50, step: 1)
+                }
+
+                Button("Feldschwächung anwenden") {
+                    ble.setFieldWeakening(startSpeed: Int(fwStartSpeed), initialCurrent: Int(fwInitialCurrent), variableCurrent: Int(fwVariableCurrent))
+                }
+
+                Text("HINWEIS: Erfordert SHFW. Feldschwächung erhöht die Endgeschwindigkeit auf Kosten von Wärme und Akku.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+
             Section(header: Text("Sicherheit & Energie")) {
                 VStack {
                     Text("Energierückgewinnung (KERS)")
@@ -73,6 +104,32 @@ struct TuningView: View {
                     set: { ble.setAutoLock(enabled: $0) }
                 ))
                 Toggle("Akkuschonung (80%)", isOn: .constant(false))
+            }
+
+            Section(header: Text("Experten-Modus (Raw Write)")) {
+                Picker("Board", selection: $expertBoard) {
+                    Text("DIS").tag(UInt8(0x01))
+                    Text("MCU").tag(UInt8(0x02))
+                    Text("BLE").tag(UInt8(0x04))
+                    Text("BMS").tag(UInt8(0x05))
+                }
+                .pickerStyle(SegmentedPickerStyle())
+
+                HStack {
+                    Text("Register 0x")
+                    TextField("00", text: $expertIndex)
+                        .keyboardType(.numbersAndPunctuation)
+                }
+
+                TextField("Payload (Hex, z.B. 01 02)", text: $expertPayload)
+                    .font(.system(.body, design: .monospaced))
+
+                Button("Hex-Daten schreiben") {
+                    if let idx = UInt8(expertIndex, radix: 16) {
+                        ble.writeRaw(board: expertBoard, index: idx, hexString: expertPayload)
+                    }
+                }
+                .foregroundColor(.orange)
             }
 
             Section(header: Text("Software (Firmware Update)")) {
