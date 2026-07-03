@@ -43,13 +43,33 @@ struct DashboardView: View {
                     }
                 }
 
-                VStack {
-                    Text("Leistungsabgabe")
-                        .font(.caption)
+                VStack(spacing: 5) {
+                    HStack {
+                        Text("Leistungsabgabe")
+                        Spacer()
+                        Text(String(format: "%.0f W", ble.telemetry.current * ble.telemetry.voltage))
+                            .font(.system(.body, design: .monospaced))
+                    }
+                    .font(.caption)
+
                     ProgressView(value: abs(ble.telemetry.current), total: 30)
                         .accentColor(ble.telemetry.current >= 0 ? .orange : .green)
-                    Text(String(format: "%.0f W", ble.telemetry.current * ble.telemetry.voltage))
-                        .font(.caption)
+
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text("Strom (Phasen)")
+                            Text(String(format: "%.1f A", ble.telemetry.current))
+                                .font(.system(.body, design: .monospaced))
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing) {
+                            Text("Temperatur (MCU)")
+                            Text(String(format: "%.1f °C", ble.telemetry.controllerTemp))
+                                .font(.system(.body, design: .monospaced))
+                        }
+                    }
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
                 }
                 .padding(.horizontal)
 
