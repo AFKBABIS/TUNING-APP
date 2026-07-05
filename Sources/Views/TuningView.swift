@@ -5,6 +5,17 @@ struct TuningView: View {
     @State private var speedLimit: Double = 25.0
     @State private var showingPowerOffAlert = false
     @State private var showingFlashAlert = false
+    @State private var showingExpertMode = false
+
+    // Field Weakening (FW)
+    @State private var fwStartSpeed: Double = 25.0
+    @State private var fwInitialCurrent: Double = 5.0
+    @State private var fwVariableCurrent: Double = 10.0
+
+    // Expert Mode
+    @State private var expertBoard: UInt8 = 0x02
+    @State private var expertRegister: String = "00"
+    @State private var expertPayload: String = "00"
 
     // Firmware Update State
     @State private var selectedBoard: UInt8 = 0x01
@@ -54,6 +65,34 @@ struct TuningView: View {
                 ))
             }
 
+            Section(header: Text("Field Weakening (Feldschwächung)")) {
+                Text("Erhöht die Endgeschwindigkeit durch Schwächung des Magnetfelds bei hohen Drehzahlen. Erfordert SHFW.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+
+                VStack {
+                    HStack {
+                        Text("Start-Geschwindigkeit")
+                        Spacer()
+                        Text("\(Int(fwStartSpeed)) km/h")
+                    }
+                    Slider(value: $fwStartSpeed, in: 10...35, step: 1)
+                }
+
+                VStack {
+                    HStack {
+                        Text("Anfangsstrom")
+                        Spacer()
+                        Text("\(Int(fwInitialCurrent)) A")
+                    }
+                    Slider(value: $fwInitialCurrent, in: 0...15, step: 1)
+                }
+
+                Button("Parameter anwenden") {
+                    ble.setFieldWeakening(startSpeed: Int(fwStartSpeed), initialCurrent: Int(fwInitialCurrent), variableCurrent: Int(fwVariableCurrent))
+                }
+            }
+
             Section(header: Text("Sicherheit & Energie")) {
                 VStack {
                     Text("Energierückgewinnung (KERS)")
@@ -73,6 +112,39 @@ struct TuningView: View {
                     set: { ble.setAutoLock(enabled: $0) }
                 ))
                 Toggle("Akkuschonung (80%)", isOn: .constant(false))
+            }
+
+            Section(header: Text("Experten-Modus")) {
+                DisclosureGroup("Manuelle Register-Steuerung", isExpanded: $showingExpertMode) {
+                    VStack {
+                        Picker("Board", selection: $expertBoard) {
+                            Text("DIS").tag(UInt8(0x01))
+                            Text("MCU").tag(UInt8(0x02))
+                            Text("BLE").tag(UInt8(0x04))
+                            Text("BMS").tag(UInt8(0x05))
+                        }
+                        .pickerStyle(SegmentedPickerStyle())
+
+                        HStack {
+                            Text("Register (Hex)")
+                            TextField("00", text: $expertRegister)
+                                .textFieldStyle(RoundedBorderTextFieldStyle())
+                                .frame(width: 60)
+                        }
+
+                        HStack {
+                            Text("Payload (Hex)")
+                            TextField("0000", text: $expertPayload)
+                                .textFieldStyle(RoundedBorderTextFieldStyle())
+                        }
+
+                        Button("Raw Write senden") {
+                            ble.writeRaw(board: expertBoard, indexStr: expertRegister, payloadStr: expertPayload)
+                        }
+                        .foregroundColor(.orange)
+                    }
+                    .padding(.vertical)
+                }
             }
 
             Section(header: Text("Software (Firmware Update)")) {

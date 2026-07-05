@@ -33,6 +33,21 @@ struct InfoView: View {
                     DiagnosticDataView(ble: ble)
                 }
             }
+
+            Section(header: Text("Hacking & Tuning Guide")) {
+                Text("Dieses Tool ermöglicht das Überschreiben der Firmware (IAP). Für maximale Leistung empfehlen wir die 'ScooterHacking Firmware' (SHFW).")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+
+                Link("SHFW Dokumentation (Extern)", destination: URL(string: "https://scooterhacking.org")!)
+                    .font(.footnote)
+            }
+
+            Section(header: Text("Rechtliche Hinweise")) {
+                Text("WARNUNG: Die Modifikation Ihres E-Rollers kann illegal sein und zum Verlust der Versicherung und Garantie führen. Nutzen Sie diese Funktionen nur auf Privatgelände.")
+                    .font(.caption)
+                    .foregroundColor(.red)
+            }
         }
         .navigationTitle("Informationen")
     }
