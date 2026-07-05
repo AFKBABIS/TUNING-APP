@@ -12,9 +12,12 @@ struct TelemetryData {
 
     var controllerTemp: Double = 0.0 // °C
     var batteryTemp: Double = 0.0 // °C
+    var phaseCurrent: Double = 0.0 // A
 
     var ridingMode: Int = 0 // 0: Eco, 1: Drive, 2: Sport
 
-    // Store all polled registers for deep diagnostic
-    var rawRegisters: [UInt8: Data] = [:]
+    var cellVoltages: [Double] = Array(repeating: 0.0, count: 15)
+
+    // Store all polled registers for deep diagnostic: [BoardID: [RegisterIndex: Data]]
+    var rawRegisters: [UInt8: [UInt8: Data]] = [:]
 }
