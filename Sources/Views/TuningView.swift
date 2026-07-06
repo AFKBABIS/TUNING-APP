@@ -2,44 +2,11 @@ import SwiftUI
 
 struct TuningView: View {
     @ObservedObject var ble: BLEService
-    @State private var speedLimit: Double = 25.0
     @State private var showingPowerOffAlert = false
-    @State private var showingFlashAlert = false
-
-    // Firmware Update State
-    @State private var selectedBoard: UInt8 = 0x01
-    @State private var firmwareData: Data? = nil
 
     var body: some View {
         Form {
-            Section(header: Text("Geschwindigkeit & Leistung")) {
-                VStack {
-                    HStack {
-                        Text("Tempolimit")
-                        Spacer()
-                        Text("\(Int(speedLimit)) km/h")
-                    }
-                    Slider(value: $speedLimit, in: 5...35, step: 1)
-                }
-
-                Button("Tempolimit anwenden") {
-                    ble.setSpeedLimit(kmh: Int(speedLimit))
-                }
-            }
-
-            Section(header: Text("Region-Einstellungen")) {
-                Button("Global (32 km/h)") {
-                    ble.changeRegion(sn: "N2GPD1234C5678")
-                }
-                Button("EU (25 km/h)") {
-                    ble.changeRegion(sn: "N2GPC1234C5678")
-                }
-                Button("Deutschland (20 km/h)") {
-                    ble.changeRegion(sn: "N2GPA1234C5678")
-                }
-            }
-
-            Section(header: Text("Funktionen")) {
+            Section(header: Text("Fahrzeug-Einstellungen")) {
                 Toggle("Tempomat", isOn: Binding(
                     get: { true }, // Placeholder
                     set: { ble.setCruiseControl(enabled: $0) }
@@ -54,7 +21,7 @@ struct TuningView: View {
                 ))
             }
 
-            Section(header: Text("Sicherheit & Energie")) {
+            Section(header: Text("Beleuchtung & Energie")) {
                 VStack {
                     Text("Energierückgewinnung (KERS)")
                     Picker("KERS", selection: Binding(
@@ -75,38 +42,6 @@ struct TuningView: View {
                 Toggle("Akkuschonung (80%)", isOn: .constant(false))
             }
 
-            Section(header: Text("Software (Firmware Update)")) {
-                Picker("Ziel-Board", selection: $selectedBoard) {
-                    Text("Dashboard (DIS)").tag(UInt8(0x01))
-                    Text("Controller (MCU)").tag(UInt8(0x02))
-                    Text("Bluetooth (BLE)").tag(UInt8(0x04))
-                    Text("Batterie (BMS)").tag(UInt8(0x05))
-                }
-
-                if ble.isFlashing {
-                    VStack {
-                        ProgressView("Flashing...", value: ble.flashProgress, total: 1.0)
-                        Text("\(Int(ble.flashProgress * 100))%")
-                    }
-                } else {
-                    Button(firmwareData == nil ? "Firmware-Datei laden" : "Firmware geladen (\(firmwareData!.count) Bytes)") {
-                        // In a real app, this would open a UIDocumentPicker.
-                        // Here we simulate loading a 2KB dummy file for demonstration.
-                        firmwareData = Data(repeating: 0xAA, count: 2048)
-                    }
-
-                    Button("Custom Firmware (SHFW) flashen") {
-                        showingFlashAlert = true
-                    }
-                    .disabled(firmwareData == nil)
-                    .foregroundColor(firmwareData == nil ? .gray : .red)
-                }
-
-                Text("WARNUNG: Das Flashen falscher Firmware kann Ihren E-Roller dauerhaft beschädigen (Brick).")
-                    .font(.caption)
-                    .foregroundColor(.red)
-            }
-
             Section {
                 Button("E-Roller ausschalten", role: .destructive) {
                     showingPowerOffAlert = true
@@ -121,16 +56,6 @@ struct TuningView: View {
             }
         } message: {
             Text("Möchten Sie den E-Roller wirklich ausschalten?")
-        }
-        .alert("Kritischer Vorgang", isPresented: $showingFlashAlert) {
-            Button("Abbrechen", role: .cancel) {}
-            Button("Flashen bestätigen", role: .destructive) {
-                if let data = firmwareData {
-                    ble.flashFirmware(data: data, targetBoard: selectedBoard)
-                }
-            }
-        } message: {
-            Text("Sind Sie absolut sicher? Dieser Vorgang kann nicht rückgängig gemacht werden und führt zum Erlöschen der Betriebserlaubnis.")
         }
     }
 }

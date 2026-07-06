@@ -14,14 +14,10 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     @Published var scooterState = ScooterState()
     @Published var telemetry = TelemetryData()
 
-    // Flashing state
-    @Published var flashProgress: Float = 0.0
-    @Published var isFlashing: Bool = false
-    private let iapService = IAPService()
-    private var pendingPackets: [Data] = []
-
     // Diagnostic state
     private var diagnosticBlock: UInt8 = 0
+    private var diagnosticBoardIndex: Int = 0
+    private let diagnosticBoards = [CommandRegistry.boardDIS, CommandRegistry.boardMCU, CommandRegistry.boardBLE, CommandRegistry.boardBMS]
 
     override init() {
         super.init()
@@ -119,18 +115,34 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
                 startPolling()
             }
         case 0x04: // READ response
-            handleReadResponse(index: index, payload: payload)
-        case IAPService.cmdIapAck:
-            handleIapAck(index: index)
+            let board = data[1]
+            handleReadResponse(board: board, index: index, payload: payload)
         default:
             break
         }
     }
 
-    private func handleReadResponse(index: UInt8, payload: Data) {
-        telemetry.rawRegisters[index] = payload
+    private func handleReadResponse(board: UInt8, index: UInt8, payload: Data) {
+        if telemetry.rawRegisters[board] == nil {
+            telemetry.rawRegisters[board] = [:]
+        }
+        telemetry.rawRegisters[board]?[index] = payload
 
         switch index {
+        case CommandRegistry.regPhaseCurrent:
+            if board == CommandRegistry.boardMCU && payload.count >= 2 {
+                let currentRaw = Int16(bitPattern: UInt16(payload[0]) | UInt16(payload[1]) << 8)
+                telemetry.phaseCurrent = Double(currentRaw) / 100.0
+            }
+        case CommandRegistry.regBmsCellsStart:
+            if board == CommandRegistry.boardBMS && payload.count >= 30 {
+                for i in 0..<15 {
+                    let cellData = payload.subdata(in: i*2..<i*2+2)
+                    telemetry.rawRegisters[board]?[index + UInt8(i)] = cellData
+                    let voltageRaw = UInt16(cellData[0]) | UInt16(cellData[1]) << 8
+                    telemetry.cellVoltages[i] = Double(voltageRaw) / 1000.0
+                }
+            }
         case CommandRegistry.regSpeed:
             if payload.count >= 2 {
                 let speedRaw = UInt16(payload[0]) | UInt16(payload[1]) << 8
@@ -191,61 +203,33 @@ class BLEService: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regCurrent, length: 2))
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regOdometer, length: 4))
 
+        sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardMCU, index: CommandRegistry.regPhaseCurrent, length: 2))
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardMCU, index: CommandRegistry.regMcuTemp, length: 2))
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardBMS, index: CommandRegistry.regBmsTemp, length: 2))
         sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardBMS, index: CommandRegistry.regBmsVoltage, length: 2))
+
+        // Poll BMS Cells (0x40-0x5D, 15 cells of 2 bytes each)
+        // We poll them in one bulk or sequential. Bulk read of 30 bytes might be too much for some BLE versions.
+        // Let's do a bulk read of 30 bytes if protocol supports it, or separate.
+        // Ninebot usually supports 30 bytes.
+        sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardBMS, index: CommandRegistry.regBmsCellsStart, length: 30))
     }
 
     private func pollDiagnosticData() {
+        let board = diagnosticBoards[diagnosticBoardIndex]
         let blockSize: UInt8 = 0x10
         let start = diagnosticBlock * blockSize
 
         for i in 0..<blockSize {
             let reg = start + i
-            if reg > 0xA0 { break }
-            sendCommand(data: CommandRegistry.readRequest(board: CommandRegistry.boardDIS, index: reg, length: 2))
+            sendCommand(data: CommandRegistry.readRequest(board: board, index: reg, length: 2))
         }
 
-        diagnosticBlock = (diagnosticBlock + 1) % 10
-    }
-
-    func flashFirmware(data: Data, targetBoard: UInt8) {
-        guard !isFlashing else { return }
-        isFlashing = true
-        flashProgress = 0.0
-
-        let beginPacket = iapService.createBeginPacket(targetBoard: targetBoard, firmwareSize: UInt32(data.count))
-        pendingPackets = iapService.createDataPackets(targetBoard: targetBoard, firmwareData: data)
-
-        sendCommand(data: beginPacket)
-    }
-
-    private func handleIapAck(index: UInt8) {
-        guard isFlashing else { return }
-
-        if pendingPackets.isEmpty {
-            isFlashing = false
-            flashProgress = 1.0
-            return
+        diagnosticBlock += 1
+        if diagnosticBlock >= 10 {
+            diagnosticBlock = 0
+            diagnosticBoardIndex = (diagnosticBoardIndex + 1) % diagnosticBoards.count
         }
-
-        let nextPacket = pendingPackets.removeFirst()
-        let total = Float(pendingPackets.count + 1)
-        flashProgress = 1.0 - (Float(pendingPackets.count) / total)
-
-        sendCommand(data: nextPacket)
-    }
-
-    func setSpeedLimit(kmh: Int) {
-        let value = UInt16(kmh * 10)
-        let payload = Data([UInt8(value & 0xFF), UInt8((value >> 8) & 0xFF)])
-        sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regSpeedLimit, payload: payload))
-    }
-
-    func changeRegion(sn: String) {
-        guard sn.count == 14 else { return }
-        let payload = sn.data(using: .ascii)!
-        sendCommand(data: CommandRegistry.writeRequest(board: CommandRegistry.boardDIS, index: CommandRegistry.regSerialNumber, payload: payload))
     }
 
     func setCruiseControl(enabled: Bool) {

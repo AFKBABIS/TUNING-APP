@@ -38,18 +38,43 @@ struct DashboardView: View {
                     VStack {
                         Image(systemName: "map.fill")
                             .foregroundColor(.blue)
-                        Text(String(format: "%.1f km", ble.telemetry.remainingRange))
+                        Text(String(format: "%.1f km", ble.telemetry.totalMileage))
                             .font(.headline)
+                        Text("Gesamt")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
                     }
                 }
 
-                VStack {
+                VStack(spacing: 10) {
                     Text("Leistungsabgabe")
-                        .font(.caption)
-                    ProgressView(value: abs(ble.telemetry.current), total: 30)
+                        .font(.headline)
+
+                    HStack {
+                        VStack {
+                            Text("Batteriestrom")
+                                .font(.caption2)
+                            Text(String(format: "%.1f A", ble.telemetry.current))
+                                .font(.system(.body, design: .monospaced))
+                        }
+                        Spacer()
+                        VStack {
+                            Text("Phasenstrom")
+                                .font(.caption2)
+                            Text(String(format: "%.1f A", ble.telemetry.phaseCurrent))
+                                .font(.system(.body, design: .monospaced))
+                        }
+                        Spacer()
+                        VStack {
+                            Text("Leistung")
+                                .font(.caption2)
+                            Text(String(format: "%.0f W", ble.telemetry.current * ble.telemetry.voltage))
+                                .font(.system(.body, design: .monospaced))
+                        }
+                    }
+
+                    ProgressView(value: abs(ble.telemetry.current), total: 35)
                         .accentColor(ble.telemetry.current >= 0 ? .orange : .green)
-                    Text(String(format: "%.0f W", ble.telemetry.current * ble.telemetry.voltage))
-                        .font(.caption)
                 }
                 .padding(.horizontal)
 

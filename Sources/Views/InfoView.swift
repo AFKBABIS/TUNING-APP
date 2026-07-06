@@ -33,6 +33,27 @@ struct InfoView: View {
                     DiagnosticDataView(ble: ble)
                 }
             }
+
+            Section(header: Text("Rechtliche Hinweise & Sicherheit")) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Label("Wichtiger Hinweis", systemImage: "exclamationmark.triangle.fill")
+                        .foregroundColor(.orange)
+                        .font(.headline)
+                    Text("Diese App dient ausschließlich zu Diagnosezwecken und zur Anzeige von Echtzeitdaten Ihres Fahrzeugs.")
+                        .font(.caption)
+
+                    Text("Sicherheitshinweise:")
+                        .font(.subheadline)
+                        .bold()
+                    Text("• Betreiben Sie das Fahrzeug nur innerhalb der gesetzlichen Vorgaben.")
+                        .font(.caption)
+                    Text("• Führen Sie keine unautorisierten Änderungen an der Software oder Hardware durch.")
+                        .font(.caption)
+                    Text("• Überprüfen Sie regelmäßig den Reifendruck und die Bremsen für Ihre Sicherheit.")
+                        .font(.caption)
+                }
+                .padding(.vertical, 5)
+            }
         }
         .navigationTitle("Informationen")
     }
