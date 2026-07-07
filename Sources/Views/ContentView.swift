@@ -9,16 +9,16 @@ struct ContentView: View {
             DashboardView(ble: ble)
                 .tabItem {
                     Image(systemName: "speedometer")
-                    Text("Dashboard")
+                    Text("Tacho")
                 }
                 .tag(0)
 
             NavigationView {
-                TuningView(ble: ble)
+                SettingsView(ble: ble)
             }
             .tabItem {
-                Image(systemName: "hammer.fill")
-                Text("Tuning")
+                Image(systemName: "gearshape.fill")
+                Text("Einstellungen")
             }
             .tag(1)
 

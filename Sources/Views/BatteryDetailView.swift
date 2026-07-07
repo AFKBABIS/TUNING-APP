@@ -23,13 +23,18 @@ struct BatteryDetailView: View {
                 }
             }
 
-            Section(header: Text("Zellspannungen (Geschätzt)")) {
-                ForEach(1...10, id: \.self) { cell in
-                    HStack {
-                        Text("Zelle \(cell)")
-                        Spacer()
-                        Text(String(format: "%.3f V", ble.telemetry.voltage / 10.0))
-                            .foregroundColor(.secondary)
+            Section(header: Text("Zellspannungen (BMS)")) {
+                if ble.telemetry.cellVoltages.isEmpty {
+                    Text("Keine Daten vorhanden. Polling läuft...")
+                        .foregroundColor(.secondary)
+                } else {
+                    ForEach(0..<ble.telemetry.cellVoltages.count, id: \.self) { index in
+                        HStack {
+                            Text("Zelle \(index + 1)")
+                            Spacer()
+                            Text(String(format: "%.3f V", ble.telemetry.cellVoltages[index]))
+                                .font(.system(.body, design: .monospaced))
+                        }
                     }
                 }
             }
