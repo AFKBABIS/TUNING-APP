@@ -2,23 +2,41 @@ import SwiftUI
 
 struct DiagnosticDataView: View {
     @ObservedObject var ble: BLEService
+    @State private var selectedBoard: UInt8 = 0x01
+
+    private let boards: [UInt8: String] = [
+        0x01: "Dashboard (DIS)",
+        0x02: "Controller (MCU)",
+        0x04: "Bluetooth (BLE)",
+        0x05: "Batterie (BMS)"
+    ]
 
     var body: some View {
-        List {
-            Section(header: Text("Echtzeit-Register (Live)")) {
-                ForEach(0..<100, id: \.self) { index in
-                    let regIdx = UInt8(index)
-                    HStack {
-                        Text(String(format: "Register 0x%02X", regIdx))
-                            .font(.system(.body, design: .monospaced))
-                        Spacer()
-                        Text(formatValue(ble.telemetry.rawRegisters[regIdx]))
-                            .foregroundColor(.secondary)
-                    }
+        VStack {
+            Picker("Board auswählen", selection: $selectedBoard) {
+                ForEach(boards.keys.sorted(), id: \.self) { key in
+                    Text(boards[key] ?? "Unbekannt").tag(key)
                 }
             }
+            .pickerStyle(SegmentedPickerStyle())
+            .padding()
 
-            Section(header: Text("Batteriediagnose")) {
+            List {
+                Section(header: Text("Echtzeit-Register (Live)")) {
+                    ForEach(0..<160, id: \.self) { index in
+                        let regIdx = UInt8(index)
+                        HStack {
+                            Text(String(format: "Reg 0x%02X", regIdx))
+                                .font(.system(.body, design: .monospaced))
+                            Spacer()
+                            Text(formatValue(ble.telemetry.rawRegisters[selectedBoard]?[regIdx]))
+                                .font(.system(.body, design: .monospaced))
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                }
+
+                Section(header: Text("Fahrzeug-Status")) {
                 HStack {
                     Text("Gesamtspannung")
                     Spacer()

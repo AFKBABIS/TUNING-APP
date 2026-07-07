@@ -35,12 +35,15 @@ struct DashboardView: View {
                     }
                     .buttonStyle(PlainButtonStyle())
 
-                    VStack {
-                        Image(systemName: "map.fill")
-                            .foregroundColor(.blue)
-                        Text(String(format: "%.1f km", ble.telemetry.remainingRange))
-                            .font(.headline)
+                    NavigationLink(destination: DiagnosticDataView(ble: ble)) {
+                        VStack {
+                            Image(systemName: "list.bullet.rectangle.fill")
+                                .foregroundColor(.blue)
+                            Text("Diagnose")
+                                .font(.headline)
+                        }
                     }
+                    .buttonStyle(PlainButtonStyle())
                 }
 
                 VStack {
