@@ -33,6 +33,12 @@ struct InfoView: View {
                     DiagnosticDataView(ble: ble)
                 }
             }
+
+            Section(header: Text("Rechtliche Hinweise")) {
+                Text("Die Nutzung dieser App erfolgt auf eigene Gefahr. Modifikationen an der Fahrzeugsoftware können zum Erlöschen der Betriebserlaubnis und der Garantie führen. Achten Sie stets auf die Sicherheit im Straßenverkehr und halten Sie sich an die örtlichen Gesetze.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
         }
         .navigationTitle("Informationen")
     }
